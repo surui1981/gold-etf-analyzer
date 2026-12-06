@@ -295,6 +295,21 @@ CI 的 `uv sync --frozen` 查 `pyproject.toml` ↔ `uv.lock`），
 | 迁移 | ✅ **零 DDL、零生产库写入**（只改 `docs/` + `scripts/` + `.github/workflows/` + 4 处版本号） |
 | `__version__` | ✅ 已 bump 到 `0.128.6`（4 处同步） |
 
+#### 推送状态：✅ **已推送**（2026-12-06 · **SSH**，tag `v0.128.6`）
+
+| 项 | 远端 | 本地 | 一致 |
+|---|---|---|---|
+| `refs/heads/main`（**发版那一刻** = tag `v0.128.6` 的 `^{}`） | `440764b` | `440764b` | ✅ |
+| `refs/tags/v0.128.6` / `^{}` | `b0fb8ea` / `440764b` | 同 | ✅ |
+| tag 数（去掉 `^{}` 行） | **132** | **132** | ✅ 差 0 |
+
+> 📌 推送走 **SSH**（remote = `git@github.com:surui1981/gold-etf-analyzer.git`，
+> 密钥 `~/.ssh/id_ed25519_github`）⇒ **不需要任何 token**、不会过期、不进对话。
+> 判据永远是**远端回读**（`git ls-remote`），不是 `git push | tail` 的退出码（恒 0）。
+>
+> ⚠ **发布登记**：本版是**纯文档 + 一道新门禁** ⇒ 未登记进 `docs/releases/index.md`
+> 的「能力 × 版本」表（那张表只登记**能力首次落地**；文档导航的更新在 `docs/README.md`）。
+
 ### 上一轮：V0.128.5（2026-11-26 发版 · 资金流跟踪三项改进）
 
 | 项 | 状态 |
