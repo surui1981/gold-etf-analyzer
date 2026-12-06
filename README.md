@@ -57,8 +57,8 @@ python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8888
 
 | 场景 | 子页 | URL | 一句话 |
 |------|------|-----|--------|
-| **首页** | 场景化首页 | `/home` | 结论块 + 贵金属三卡 + 9 张板块卡 |
-| **今日要闻** | 财经快讯 | `/headlines` | 4 源容灾 · 按日聚合 + 5 类筛选 + 收藏 |
+| **首页** | 首页 | `/home` | 结论块 + 贵金属三卡 + 9 张板块卡 |
+| **今日要闻** | 今日要闻 | `/headlines` | 4 源容灾 · 按日聚合 + 5 类筛选 + 收藏 |
 | **决策** | 趋势追踪 | `/static/trend.html` | **主入口**：综合研判 + 内嵌打分器 + 四面拆解 + K 线 |
 | | 打分汇总 | `/scoring` | 历史打分 + 命中分析（T+0/1/3/5 + **基准对照**） |
 | | 参数回测 | `/static/backtest.html` | 权重网格 × 阈值带扫描 |
@@ -71,11 +71,11 @@ python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8888
 | | 央行购金 | `/central-bank` | 全球季度净购金（吨）+ Top 榜 |
 | | 白银追踪 | `/static/silver.html` | 白银 ETF / NY 银 / SGE 上海银 + 升贴水表 |
 | | 我的收藏 | `/favorites` | 要闻收藏 / 永久存储 / 档案管理 |
-| **报告存档** | 报告库 | `/report-archive` | 上传 HTML 报告 + 分类检索 |
+| **报告存档** | 报告存档 | `/report-archive` | 上传 HTML 报告 + 分类检索 |
 | **配置** | 权重配置 | `/weights` | 4 面权重 + 技术面组权重 + 宏观因子手动校准 |
 | | 通知中心 | `/static/settings.html` | 告警规则 + SMTP/Server酱 + PWA/Web Push |
 | | 数据健康 | `/data-health` | 各源实时性 / 覆盖率 / 降级状态 |
-| **AI** | 智能分析 | `/ask` | 只读工具问答 + SSE 流式 |
+| **AI** | AI 智能分析 | `/ask` | 只读工具问答 + SSE 流式 |
 
 > ⚠ **两个容易混的页面**：`/price-forecast`（区间，**不预测涨跌**）与 `/crisis-fit`
 > （形态拟合，**有方向但只是历史参照**）—— 两者方向性相反，别当成同一个东西的两个版本。
