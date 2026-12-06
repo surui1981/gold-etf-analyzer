@@ -1,6 +1,6 @@
 # 应用版本状态（单一真源）
 
-> **基线：V0.128.6** ｜ **最近更新**：2026-12-06 ｜ **状态**：代码一致，**服务已重启**（运行中 = `0.128.6`）**
+> **基线：V0.128.7** ｜ **最近更新**：2026-12-06 ｜ **状态**：代码一致，**服务已重启**（运行中 = `0.128.7`）**
 >
 > 这份文档回答一个问题：**「这个应用现在到底是哪个版本？」**
 > 答案散落在 6 个地方（4 处代码版本号 + CHANGELOG + git tag + release notes），
@@ -9,7 +9,7 @@
 
 ## 一句话结论
 
-**当前版本 = 0.128.6**，代码里 4 处版本号完全一致，**运行中的 8888 服务也报 `0.128.6`**
+**当前版本 = 0.128.7**，代码里 4 处版本号完全一致，**运行中的 8888 服务也报 `0.128.7`**
 （已用 systemd 重启 ⇒ 「代码 = 服务」）。
 **V0.117.0 是「规划中」，一行代码都还没写**（它是改进方向记录，不是交付）。
 
@@ -19,20 +19,20 @@
 
 | 位置 | 文件 | 值 | 谁读它 |
 |---|---|---|---|
-| 运行时真源 | [src/app/__init__.py](../src/app/__init__.py) `__version__` | `0.128.6` | FastAPI `version=` → `/openapi.json` 的 `info.version` |
-| 包元数据 | [pyproject.toml](../pyproject.toml) `[project].version` | `0.128.6` | `pip` / `uv` 装包 |
-| 锁文件 | [uv.lock](../uv.lock) `package.gold-etf-analyzer` | `0.128.6` | `uv sync --frozen`（CI） |
-| PWA 缓存 | [static/sw.js](../static/sw.js) `const VERSION` | `v0.128.6` | Service Worker 缓存名 `gold-shell-*` / `gold-runtime-*` |
+| 运行时真源 | [src/app/__init__.py](../src/app/__init__.py) `__version__` | `0.128.7` | FastAPI `version=` → `/openapi.json` 的 `info.version` |
+| 包元数据 | [pyproject.toml](../pyproject.toml) `[project].version` | `0.128.7` | `pip` / `uv` 装包 |
+| 锁文件 | [uv.lock](../uv.lock) `package.gold-etf-analyzer` | `0.128.7` | `uv sync --frozen`（CI） |
+| PWA 缓存 | [static/sw.js](../static/sw.js) `const VERSION` | `v0.128.7` | Service Worker 缓存名 `gold-shell-*` / `gold-runtime-*` |
 
 **运行中验证**（主入口 `192.168.0.204:8888`）：
 
 ```
-GET /openapi.json  →  info.version = 0.128.6   ← 与代码一致 ✅
+GET /openapi.json  →  info.version = 0.128.7   ← 与代码一致 ✅
 GET /              →  307 → /static/trend.html → 200
 ```
 
 > ✅ **服务已用 systemd 重启**（`gold-etf-analyzer.service`，2026-11-07 10:06 首次拉起、
-> 2026-12-06 重启加载 V0.128.6）。这台机器上 8888 本来就是 systemd 托管的，
+> 2026-12-06 重启加载 V0.128.7）。这台机器上 8888 本来就是 systemd 托管的，
 > **不需要**手动 `kill` + `setsid` 起进程 —— 用下面这条即可：
 
 ```bash
@@ -281,7 +281,19 @@ CI 的 `uv sync --frozen` 查 `pyproject.toml` ↔ `uv.lock`），
 > 而 `daily_macro_factors` 里明明存着前几轮抓到的真值。
 > 详见 [releases/milestones/m5-four-faces-and-ai-usability-v0.116-v0.120.md](releases/milestones/m5-four-faces-and-ai-usability-v0.116-v0.120.md)。
 
-### 本轮：V0.128.6（2026-12-06 发版 · 文档整合）
+### 本轮：V0.128.7（2026-12-06 发版 · 移动端抽屉补齐子页）
+
+| 项 | 状态 |
+|---|---|
+| 内容 | ✅ 用户说「按照建议修改」⇒ 核查发现 `/crisis-fit` **早已在顶 nav「决策」子页**（V0.128.3 加的，命令面板也从 SCENES 派生自动收录）⇒ 真正剩下的缺口是**移动端抽屉** |
+| 🐛 根因 | 抽屉 `build()` 是「**拷贝 `.links` 的所有 a**」⇒ 抽屉里只有 **8 个场景**，15 个子页（`/crisis-fit`、`/scoring`、`/review`、`/price-forecast` …）在手机端**发现不了**（只能靠每页底部的 subnav 标签条） |
+| 改法 | 改成从 **`window.PM_Topnav.SCENES` 派生「场景 → 子页」分组**（8 场景 + 15 子页 = **23 个链接**）；抽屉标签走 `data-i18n`（与顶栏同一套写法）+ 建好后调 `i18n.apply()` ⇒ 切 en-US / zh-TW 时不再是中文兜底（实测 `📉Cycle fit` 正确翻译） |
+| 🐛 连带 bug | 首版实测截图里 6 个子页**挤成两行压在一起** ⇒ 根因：组内 `<a>` 默认 **inline** ⇒ `.pm-drawer-group` 必须是 **flex 列**；同时去掉冗余的分组标签（场景链接就在上面），改用左侧竖线示意层级 ⇒ 重叠 **0** 处 |
+| 门禁 | ✅ `_verify_mobile.mjs` 新增【9】**7 条**（汉堡按钮 / 8 场景 / **15 子页** / 按场景分组 / **子页不重叠** / 含 `/crisis-fit` / 含 `/scoring`）⇒ **42 passed / 0 failed**；反向验证两条都真正变红（① 改回只拷贝 8 场景 ⇒ 5 条红；② 去掉组内 flex 列 ⇒ 重叠 11 处） |
+| 迁移 | ✅ 零 DDL、零生产库写入（只改 `static/nav-drawer.js` + 门禁 + 4 处版本号） |
+| `__version__` | ✅ 已 bump 到 `0.128.7`（改了 `static/` ⇒ **必须** bump `sw.js`） |
+
+### 上一轮：V0.128.6（2026-12-06 发版 · 文档整合）
 
 | 项 | 状态 |
 |---|---|

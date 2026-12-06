@@ -343,6 +343,44 @@ const sp = await page.evaluate(() => {
 ok("scroll-padding-top 已按顶栏高度设置", Math.abs(sp.pad - sp.nav) <= 1, JSON.stringify(sp));
 ok("顶栏高度确实 > 0", sp.nav > 0);
 
+// ─── 9. 汉堡抽屉：场景 + 子页分组（V0.128.7）───
+// ⚠ 此前抽屉**只拷贝顶栏的 8 个场景** ⇒ 15 个子页（/crisis-fit、/scoring、/review …）
+//   在移动端**发现不了** ⇒ 改成从 PM_Topnav.SCENES 派生「场景 → 子页」分组。
+console.log("\n【9】汉堡抽屉含子页分组");
+await goto(`${BASE}/static/trend.html`, 1100);
+const drawer = await page.evaluate(() => {
+  // 打开抽屉（顶栏汉堡按钮在 ≤768px 才显示）
+  const btn = document.querySelector(".nav-toggle");
+  if (!btn) return { noBtn: true };
+  btn.click();
+  const nav = document.querySelector(".pm-drawer-links");
+  if (!nav) return { noNav: true };
+  const links = Array.from(nav.querySelectorAll("a"));
+  const subs = links.filter((a) => a.classList.contains("pm-sub"));
+  // ⚠ 判据：子页之间**不能重叠**（组内 <a> 默认 inline ⇒ 会横排叠字，实测踩过）
+  let overlaps = 0;
+  for (let i = 1; i < subs.length; i++) {
+    const a = subs[i - 1].getBoundingClientRect();
+    const b = subs[i].getBoundingClientRect();
+    if (b.top < a.bottom - 1) overlaps++;
+  }
+  return {
+    scenes: links.filter((a) => a.classList.contains("pm-scene")).length,
+    subs: subs.length,
+    groups: nav.querySelectorAll(".pm-drawer-group").length,
+    overlaps,
+    hasCrisis: subs.some((a) => (a.getAttribute("href") || "").includes("crisis-fit")),
+    hasScoring: subs.some((a) => (a.getAttribute("href") || "").includes("/scoring")),
+  };
+});
+ok("抽屉里有汉堡按钮（移动端可见）", !drawer.noBtn, JSON.stringify(drawer).slice(0, 160));
+ok("抽屉列出 8 个场景", drawer.scenes === 8, `实际 ${drawer.scenes}`);
+ok("抽屉列出 15 个子页（移动端能发现 /crisis-fit 等）", drawer.subs === 15, `实际 ${drawer.subs}`);
+ok("子页按场景分组", drawer.groups >= 4, `实际 ${drawer.groups}`);
+ok("子页之间不重叠（组内是 flex 列）", drawer.overlaps === 0, `重叠 ${drawer.overlaps} 处`);
+ok("抽屉含「形态拟合」(/crisis-fit)", drawer.hasCrisis === true);
+ok("抽屉含「打分汇总」(/scoring)", drawer.hasScoring === true);
+
 // ─── 汇总 ───
 console.log("\n【JS 运行时错误】");
 const KNOWN = /apiJson is not defined/;
