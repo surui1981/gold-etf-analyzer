@@ -148,6 +148,12 @@ jobs:
         if: always() && steps.install.outcome == 'success'
         run: uv run python scripts/check_i18n_keys.py
 
+      # V0.128.6 新增：README/docs 里的**派生事实**（当前版本 / 用例数 / 门禁数 …）
+      # 与代码实际值对不上 ⇒ 变红。实测动机：根 README 落后 **7 个版本**都没人发现。
+      - name: README facts gate (derived numbers vs code)
+        if: always() && steps.install.outcome == 'success'
+        run: uv run python scripts/check_readme_facts.py
+
       - name: Upload pytest junit (失败时方便定位)
         if: always()
         uses: actions/upload-artifact@v7

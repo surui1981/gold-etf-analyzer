@@ -19,6 +19,8 @@
 | 查接口字段与返回结构 | [api-reference.md](api-reference.md) |
 | **弄懂综合趋势评估指数怎么算的** | [composite-trend-index.md](composite-trend-index.md) |
 | **弄懂金价区间预测（未来 20 交易日）怎么算的** | [price-forecast.md](price-forecast.md) |
+| **弄懂危机周期形态拟合怎么算的** | [crisis-cycle-fit.md](crisis-cycle-fit.md) |
+| **想知道「我要做 X」具体怎么做** | [user-guide.md](user-guide.md) ⭐ |
 | **调评估参数 / 加新参数** | [parameter-evaluation.md](parameter-evaluation.md) |
 | **调权重（前端可改的那部分）** | 应用内 `/weights` 页 → [api-reference.md](api-reference.md) 的 settings 段 |
 | **知道下一步要做什么** | [roadmap.md](roadmap.md) ← **唯一活跃路线** |
@@ -44,7 +46,9 @@ docs/
 │   ├── deployment.md            怎么部署
 │   ├── parameter-evaluation.md  评估参数清单与调参建议
 │   ├── composite-trend-index.md 综合趋势评估指数：计算方式与主要参考
+│   ├── user-guide.md            使用指南（**按任务**：第一次打开/每天看盘/打分/记交易/…）
 │   ├── price-forecast.md       金价区间预测：中心/宽度/形状口径 + 实测覆盖率
+│   ├── crisis-cycle-fit.md     危机周期形态拟合：拟合集/参照集/锚点口径 + 已知失效条件
 │   ├── version-status.md        应用版本状态（单一真源：现在到底是哪个版本）
 │   └── roadmap.md               路线图（唯一权威的「下一步」，逐条带实测判据）
 │
@@ -58,6 +62,8 @@ docs/
 
 ### 三条边界（V0.110.0 确立，V0.120.5 修订）
 
+0. **面向用户的「怎么用」只写在 `user-guide.md`** —— 其余文档不重复写操作步骤
+   （应用内 `help.js` 的「操作指南」tab 是**应用内**的，不替代文档）。
 1. **`docs/*.md` 只放当前有效的文档。** 不再随代码更新的内容，移进 `reports/`。
    V0.120.5 据此**删除**了 5 份互相重叠且基线落后 16–43 个版本的规划文档
    （`improvement-path` / `ux-roadmap` / `roadmap` / `next-steps` / `app-improvement-path` /
@@ -79,6 +85,8 @@ docs/
 | `releases/milestones/` | 归档 | **13 份**里程碑文档，覆盖 V0.11 → 当前（M0–M12：M6 可信度修复 V0.121 · M7 因子符号校准 V0.122 · M8 资金流面证据 V0.123 · M9 宏观面证据 V0.124 · M10 首页研报 V0.125 · M11 MySQL 迁移 V0.126 · **M12 金价区间预测 V0.127**） |
 | `releases/index.md` | 活跃 | 「详情」列现在指向**该能力所属里程碑**（不再是逐版文件） |
 | `composite-trend-index.md` | 活跃 | 2026-11-08 新建：综合趋势评估指数的四面加权公式、5+11+6 个因子的打分公式、数据源总表、7 条口径纪律与完整算例 |
+| `user-guide.md` | 活跃 | 2026-12-06 新建（V0.128.6）：**按任务**组织的使用指南（第一次打开 / 每天看盘 / 打分 / 记交易 / 读指数 / 看命中率 / 调参数 / 两个形态页 / 告警 / 排查），与 `getting-started.md`（只讲安装）分工 |
+| `crisis-cycle-fit.md` | 活跃 | 2026-11-19 新建（V0.128.0）：经济危机金价拟合曲线的**口径真源** —— 拟合集（显式指定的两轮）/ 参照集 / 锚点语义 / 已知失效条件 |
 | `price-forecast.md` | 活跃 | 2026-11-12 新建（V0.127.0）· **V0.127.1 订正形状口径**：金价区间预测的**口径真源** —— 中心（无漂移）/ 宽度（EWMA）/ 形状（历史类比）三件套 + 离线 walk-forward 实测覆盖率 + 已知失效条件；⚠ **不预测涨跌** |
 | `parameter-evaluation.md` | 活跃 | 参数清单完整；建议值章节的基线是 V0.77.2，重估时需按当前代码复核 |
 | `version-status.md` | 活跃 | **发版必更**（`check_version_sync.py` 校验它声明的基线 == 应用版本） |
@@ -96,6 +104,7 @@ docs/
 | `check_docs_claims.py` | 文档里写的**表名 / localStorage key / 静态页 / API 端点**在代码里不存在 | `README.md` + `docs/*.md`（**非递归**） |
 | `check_links.py` | 死链 + 锚点失效（含 `[label]: target` 这种**长得不像链接**的 link reference definition）；**以及 release notes 未被 `releases/index.md` 登记** | `README.md` + **根 `CHANGELOG.md`** + `docs/**`（**递归**） |
 | `check_version_sync.py` | 4 处版本号不一致；CHANGELOG 版本段乱序/重复；当前版本缺发布记录或未登记；**`version-status.md` 基线过期** | 版本文件 + CHANGELOG + `docs/releases/index.md` + `docs/version-status.md` |
+| `check_readme_facts.py` | **README/docs 里的派生事实**（当前版本 / 用例数 / 门禁数 / 页面数 / 里程碑份数 / i18n key 数）与代码实际值对不上 | `README.md` + `docs/*.md`（**只认文档里被 facts 锚点包住的那一段**；锚点外的历史值一律不管） |
 | `check_routes.py` | 路由与文档双向验证 | 运行时 |
 
 **四条踩过的坑**：
