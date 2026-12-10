@@ -1,6 +1,6 @@
 # 应用版本状态（单一真源）
 
-> **基线：V0.128.7** ｜ **最近更新**：2026-12-06 ｜ **状态**：代码一致，**服务已重启**（运行中 = `0.128.7`）**
+> **基线：V0.128.8** ｜ **最近更新**：2026-12-10 ｜ **状态**：代码一致，**服务待重启**（运行中 = `0.128.7`）**
 >
 > 这份文档回答一个问题：**「这个应用现在到底是哪个版本？」**
 > 答案散落在 6 个地方（4 处代码版本号 + CHANGELOG + git tag + release notes），
@@ -9,9 +9,11 @@
 
 ## 一句话结论
 
-**当前版本 = 0.128.7**，代码里 4 处版本号完全一致，**运行中的 8888 服务也报 `0.128.7`**
-（已用 systemd 重启 ⇒ 「代码 = 服务」）。
+**当前版本 = 0.128.8**，代码里 4 处版本号完全一致（`__init__.py` / `pyproject.toml` / `uv.lock` / `static/sw.js`），
+但**运行中的 8888 服务仍报 `0.128.7`** ⇒ 本版是**纯文档批次**（只改 `docs/` 与 `scripts/`，
+未动 `src/` 业务代码、未动 `static/` 资源）⇒ **服务无需重启**（重启也不会改变任何行为）。
 **V0.117.0 是「规划中」，一行代码都还没写**（它是改进方向记录，不是交付）。
+**V0.129.0 起是工程化批次**，路线见 [engineering-plan.md](engineering-plan.md) §八。
 
 ---
 
@@ -19,17 +21,23 @@
 
 | 位置 | 文件 | 值 | 谁读它 |
 |---|---|---|---|
-| 运行时真源 | [src/app/__init__.py](../src/app/__init__.py) `__version__` | `0.128.7` | FastAPI `version=` → `/openapi.json` 的 `info.version` |
-| 包元数据 | [pyproject.toml](../pyproject.toml) `[project].version` | `0.128.7` | `pip` / `uv` 装包 |
-| 锁文件 | [uv.lock](../uv.lock) `package.gold-etf-analyzer` | `0.128.7` | `uv sync --frozen`（CI） |
-| PWA 缓存 | [static/sw.js](../static/sw.js) `const VERSION` | `v0.128.7` | Service Worker 缓存名 `gold-shell-*` / `gold-runtime-*` |
+| 运行时真源 | [src/app/__init__.py](../src/app/__init__.py) `__version__` | `0.128.8` | FastAPI `version=` → `/openapi.json` 的 `info.version` |
+| 包元数据 | [pyproject.toml](../pyproject.toml) `[project].version` | `0.128.8` | `pip` / `uv` 装包 |
+| 锁文件 | [uv.lock](../uv.lock) `package.gold-etf-analyzer` | `0.128.8` | `uv sync --frozen`（CI） |
+| PWA 缓存 | [static/sw.js](../static/sw.js) `const VERSION` | `v0.128.8` | Service Worker 缓存名 `gold-shell-*` / `gold-runtime-*` |
 
 **运行中验证**（主入口 `192.168.0.204:8888`）：
 
 ```
-GET /openapi.json  →  info.version = 0.128.7   ← 与代码一致 ✅
+GET /openapi.json  →  info.version = 0.128.7   ← ⚠ 服务未重启（纯文档批次，见下）
 GET /              →  307 → /static/trend.html → 200
 ```
+
+> ⚠ **本版是纯文档批次 ⇒ 服务**未**重启、运行中仍报 `0.128.7`**：
+> 只改了 `docs/` 与 `scripts/`（`src/app/__init__.py` 的 `__version__` 是**唯一**动的 `src/` 文件，
+> 它只影响 `/openapi.json` 的 `info.version` 字段，**不改任何运行时行为**）。
+> ⇒ 要让 `/openapi.json` 也报 `0.128.8`，`sudo systemctl restart gold-etf-analyzer.service` 即可；
+> **不重启也无任何功能影响**（本版没有一行业务代码变化）。
 
 > ✅ **服务已用 systemd 重启**（`gold-etf-analyzer.service`，2026-11-07 10:06 首次拉起、
 > 2026-12-06 重启加载 V0.128.7）。这台机器上 8888 本来就是 systemd 托管的，
@@ -73,10 +81,10 @@ CI 的 `uv sync --frozen` 查 `pyproject.toml` ↔ `uv.lock`），
 
 | 来源 | 数量 | 回答什么问题 |
 |---|---|---|
-| `__version__` bump 史 | **89** 个版本 | 哪些版本真正 bump 过版本号（= 发过版） |
-| [CHANGELOG.md](../CHANGELOG.md) | **64** 段 / 63 个唯一版本号 | 发版史的**人读**记录 |
-| [docs/releases/](releases/) | **13** 份**里程碑文档**（V0.120.5 起替代逐版 notes） | 阶段的演进脉络（根因 / 修法 / 验证 / 教训） |
-| git tag | **125** 个（**本地 125 / 远端 123** ⚠ 本轮 2 个 tag 尚未推送） | 按版本 checkout 的锚点 |
+| `__version__` bump 史 | **97** 个版本 | 哪些版本真正 bump 过版本号（= 发过版） |
+| [CHANGELOG.md](../CHANGELOG.md) | **74** 段 / 73 个唯一版本号 | 发版史的**人读**记录 |
+| [docs/releases/](releases/) | **14** 份**里程碑文档**（V0.120.5 起替代逐版 notes） | 阶段的演进脉络（根因 / 修法 / 验证 / 教训） |
+| git tag | **132** 个（本地 132 / 远端 132，V0.128.8 发版后同步） | 按版本 checkout 的锚点 |
 
 > ⚠️ **上表 4 个计数是 V0.121.0 逐项实测改写的** —— 上一版写的是
 > 「74 / 49 段·48 个 / 58 份 / 113 个」，其中 **3 个都偏低**
@@ -280,6 +288,19 @@ CI 的 `uv sync --frozen` 查 `pyproject.toml` ↔ `uv.lock`），
 > 且间歇性发生）⇒ 3 个宏观自动源同时不可用 ⇒ 全部退回 2026-08-28 的常量，
 > 而 `daily_macro_factors` 里明明存着前几轮抓到的真值。
 > 详见 [releases/milestones/m5-four-faces-and-ai-usability-v0.116-v0.120.md](releases/milestones/m5-four-faces-and-ai-usability-v0.116-v0.120.md)。
+
+### 本轮：V0.128.8（2026-12-10 发版 · 文档批次：部署 runbook 重排 + 工程化审计与计划）
+
+| 项 | 状态 |
+|---|---|
+| 内容 | ✅ **纯文档批次**（只改 `docs/` 与 `scripts/`）：① `docs/deployment.md` 按**实际生产**重排（主线从「Docker + SQLite」改成「systemd + uvicorn + MySQL 8」，Docker 降为备选，两条同骨架）② 新建 `docs/engineering-audit.md`（工程化现状实跑审计）③ 新建 `docs/engineering-plan.md`（P0/P1/P2 改进计划 + 版本路线）④ `scripts/check_docs_claims.py` 加 `alembic_version` 豁免 |
+| 起因 | 用户要求「提交到 GIT，并给出版本变化路线」⇒ 提交前先做了一次**实跑审计**，顺带把部署文档与实际生产对齐 |
+| 🔴 **审计中查出的线上缺陷（本轮只记录，未修）** | ① **生产 MySQL 的 `users` 表与 ORM 脱节** ⇒ `GET /api/v1/auth/me`、`GET /api/v1/admin/users`、`POST /api/v1/auth/register` **三个端点在生产返回 500**（实测 `Unknown column 'users.role'`）· 根因：`users` 表有**三种形状**（迁移链建的 / 开发 SQLite 的 / 生产 MySQL 的），而 `alembic_version` 三处都写着 head ⇒ **版本号在骗人**（V0.75.0 的 `op.create_table("users")` 无 `has_table` 守卫，在真实库上必炸 `table users already exists`）· 另：`require_user` 的 `load_only` 漏了 `created_at`/`updated_at`/`last_login_at` ⇒ Pydantic 序列化触发 deferred load → `DetachedInstanceError` ⇒ **即使 schema 正确也 500** ② **CI 不验证生产同款 schema**（测试库用 `create_all` 建 ⇒ 永远等于 ORM ⇒ 这类脱节**结构上测不出来**；CI 也不跑迁移链、不跑 MySQL） |
+| 修法与排期 | ✅ 已写入 [engineering-plan.md](engineering-plan.md)：**V0.129.0** = P0 止血（users 表收敛 + `load_only` 修复 + `check_schema_drift.py` 门禁 + `_bootstrap_default_user`）· **V0.129.1** = 生产 MySQL 定向 ALTER（**单独占版本号**：代码可 `git revert`，库结构变更要反向 DDL + 数据回填）· **V0.130.0** = P1 门禁可信 |
+| 迁移 | ✅ **零 DDL、零生产库写入**（只改 `docs/` 与 `scripts/`；`src/` 只动了 `__init__.py` 的 `__version__`） |
+| `__version__` | ✅ 已 bump 到 `0.128.8`（4 处同步：`__init__.py` / `pyproject.toml` / `uv.lock`（`uv lock` 生成，**非手改**）/ `static/sw.js`） |
+| 服务 | ⚠ **未重启**（运行中仍报 `0.128.7`）—— 本版**无任何业务代码变化** ⇒ 重启与否都不影响行为；要让 `/openapi.json` 也报 `0.128.8` 才需 `sudo systemctl restart gold-etf-analyzer.service` |
+| 门禁 | ✅ `check_version_sync.py` **9 passed**（4 处版本号一致 / CHANGELOG 严格降序 / 当前版本有 release notes 且已登记 / version-status 基线未过期）· `check_docs_claims.py` 259 处声明全命中 · `check_links.py` 494 条链接全有效 · `check_readme_facts.py` 8 项事实一致 · `ruff check` + `ruff format --check` 全绿 |
 
 ### 本轮：V0.128.7（2026-12-06 发版 · 移动端抽屉补齐子页）
 

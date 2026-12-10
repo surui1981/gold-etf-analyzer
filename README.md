@@ -10,7 +10,7 @@
 <!-- facts:begin -->
 | 项 | 值 | 说明 |
 |---|---|---|
-| 当前版本 | **V0.128.7** | 发版节点见 [CHANGELOG.md](CHANGELOG.md)；当前状态见 [docs/version-status.md](docs/version-status.md) |
+| 当前版本 | **V0.128.8** | 发版节点见 [CHANGELOG.md](CHANGELOG.md)；当前状态见 [docs/version-status.md](docs/version-status.md) |
 | 静态页 | **23** | 含 1 个 `admin/users.html` 子页 |
 | 顶栏场景 | **8** | 首页 / 今日要闻 / 决策 / 持仓 / 情报 / 报告存档 / 配置 / AI 智能分析 |
 | 顶栏子页 | **15** | 挂在场景下的二级入口（命令面板 ⌘K / Ctrl+K 可直达） |

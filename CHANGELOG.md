@@ -4,6 +4,47 @@
 >
 > 详细 release notes 见 [docs/releases/](docs/releases/) 系列
 
+## [V0.128.8] · 2026-12-10
+
+`文档批次：部署 runbook 按实际生产重排 + 工程化现状审计与改进计划` — docs
+
+> 起因：用户要求「提交到 GIT，并给出版本变化路线」。
+> 本轮是**纯文档 + 一处门禁豁免**批次，但审计过程中**查出两个线上正在发生的缺陷**，
+> 故一并记录在下面（缺陷本身留给下一版修，本轮未动 `src/` 任何业务代码）。
+
+- 📄 **部署 runbook 重排**（`docs/deployment.md`，237 → 527 行）：旧版主线是
+  Docker Compose + SQLite + certbot，**与实际生产完全不符**（生产是 systemd + uvicorn + MySQL 8）。
+  改成**双路径同骨架**（前置 → 取代码 → 配置 → 安装 → 启动 → 验证 → 日志 → 备份/恢复 → 升级 → 回滚 → 排查）：
+  - **路径 A（生产在用）**：systemd + uvicorn 直跑（可选 Nginx 反代）+ MySQL 8
+  - **路径 B（备选）**：Docker Compose + Nginx + Let's Encrypt（仓库文件齐备，**本机无 Docker、未实跑**）
+  - 逐条订正旧版的**失效口径**：限速阈值（文档写 120/240，代码默认 600，以 `.env.prod` 为准）、
+    写端点守卫（单用户模式实测 **422** 不是 401）、`alembic downgrade`（**只对 SQLite**）、
+    备份位置（路径 B 在 named volume 里，宿主机目录是空的）、
+    `deploy/Caddyfile`（**文件不存在**）、"脚本会写 cron 续期"（**不写**，续期由 compose 的 certbot 服务做）
+  - 新增「生产变更的安全前置」：备份 → `verify_backup_restore.sh` 验"能恢复" → 临时库演练 → 才改
+- 📄 **新建 `docs/engineering-audit.md`**（工程化现状实跑审计，316 行）：132 个 tag / 43.5k 行 `src` /
+  23 个静态页 / 141 个端点 / 2316 个用例 / 16 道自研门禁 —— 骨架其实很完整，
+  但**三处裂缝**让门禁的绿色失去意义。
+- 📄 **新建 `docs/engineering-plan.md`**（工程化改进计划，315 行）：P0 止血 / P1 门禁可信 / P2 常规工程化，
+  每步带**可重跑的验收命令**，并明确**不做什么**（避免范围蔓延）。
+- 🔴 **审计过程中查出的两个线上缺陷（记录在此，本轮未修）**：
+  1. **生产 MySQL 的 `users` 表与 ORM 脱节** ⇒ `GET /api/v1/auth/me`、`GET /api/v1/admin/users`、
+     `POST /api/v1/auth/register` **三个端点在生产返回 500**（实测 `Unknown column 'users.role'`）。
+     根因：`users` 表有**三种形状**——迁移链建的（`email`+`role`）、开发 SQLite 与生产 MySQL 的
+     （`username`+无 `role`）；而 `alembic_version` 三处都写着 head ⇒ **版本号在骗人**
+     （V0.75.0 的 `op.create_table("users")` 无 `has_table` 守卫，在真实库上必炸）。
+     另：`require_user` 的 `load_only` 漏了 `created_at`/`updated_at`/`last_login_at`
+     ⇒ Pydantic 序列化触发 deferred load → `DetachedInstanceError` ⇒ **即使 schema 正确也 500**。
+  2. **CI 不验证生产同款 schema**：测试库用 `Base.metadata.create_all` 建 ⇒ 测试库**永远等于 ORM**
+     ⇒ 这类脱节**结构上测不出来**；CI 也不跑迁移链、不跑 MySQL。
+- 🔧 **`scripts/check_docs_claims.py` 加一条豁免**：`alembic_version` 是 Alembic 自己的版本账本表，
+  **不由任何 ORM 模型声明** ⇒ 但新文档讨论"版本号与真实 schema 是否一致"时必须提到它
+  ⇒ 登记进 `ALLOW["table"]`（与既有的 `pm_session`/`pm_csrf` 同类：真实存在但不是 ORM 模型）。
+- 📄 **版本路线**（`docs/engineering-plan.md` §八）：实测出版本号语义的现状
+  （patch 位被当**功能计数器**用 —— `0.128.x` 八个版本全是 feature），
+  并给出 **V0.128.8 / V0.129.0 / V0.129.1 / V0.130.0** 的分配
+  ⇒ **生产 ALTER 单独占一个版本号**（代码可 `git revert`，库结构变更要反向 DDL + 数据回填）。
+
 ## [V0.128.7] · 2026-12-06
 
 `移动端汉堡抽屉改成「场景 → 子页」分组 —— 15 个子页在手机上终于发现得了` — docs

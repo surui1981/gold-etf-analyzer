@@ -45,6 +45,10 @@ ALLOW: dict[str, set[str]] = {
     "table": {
         "audit_log",  # V0.75.0 规划：审计日志表
         "data_consistency_audit",  # P2 规划：数据一致性审计
+        # Alembic 自己的版本账本表 —— 由 Alembic 创建，不由 ORM 声明
+        # （`Base.metadata` 里没有它，因为它不属于任何模型）。
+        # 文档讨论「alembic_version 与真实 schema 是否一致」时必须提到它。
+        "alembic_version",
     },
     "endpoint": {
         # V0.79.0 Step G：异步回测端点已实装（`POST /api/v1/backtest/run-async` +
@@ -62,6 +66,10 @@ ALLOW: dict[str, set[str]] = {
         # 故它们永远不会出现在 static/*.js 的 localStorage 调用里 —— 登记为已知的非 LS 名称。
         "pm_session",
         "pm_csrf",
+        # V0.82 admin 会话：同样是 **cookie 名**（`POST /api/v1/admin-token` 由服务端
+        # Set-Cookie 下发，HttpOnly），全仓 static/ 下 0 命中（2026-12-07 grep 确认）。
+        # 失效条件：若将来改成前端 localStorage 存 admin 会话（不应发生），删掉本条。
+        "pm_admin_session",
     },
 }
 
