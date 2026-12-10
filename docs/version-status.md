@@ -302,6 +302,24 @@ CI 的 `uv sync --frozen` 查 `pyproject.toml` ↔ `uv.lock`），
 | 服务 | ⚠ **未重启**（运行中仍报 `0.128.7`）—— 本版**无任何业务代码变化** ⇒ 重启与否都不影响行为；要让 `/openapi.json` 也报 `0.128.8` 才需 `sudo systemctl restart gold-etf-analyzer.service` |
 | 门禁 | ✅ `check_version_sync.py` **9 passed**（4 处版本号一致 / CHANGELOG 严格降序 / 当前版本有 release notes 且已登记 / version-status 基线未过期）· `check_docs_claims.py` 259 处声明全命中 · `check_links.py` 494 条链接全有效 · `check_readme_facts.py` 8 项事实一致 · `ruff check` + `ruff format --check` 全绿 |
 
+#### 推送状态：✅ **已推送**（2026-12-10 · **SSH**，tag `v0.128.8`；并**补推**了 `v0.128.7`）
+
+| 项 | 远端 | 本地 | 一致 |
+|---|---|---|---|
+| `refs/heads/main` | `c10f366` | `c10f366` | ✅ |
+| `refs/tags/v0.128.8` / `^{}` | `feb4140` / `c10f366` | 同 | ✅ |
+| `refs/tags/v0.128.7` / `^{}` | `09d178c` / `3fb56cb` | 同 | ✅ |
+| tag 数（去掉 `^{}` 行） | **134** | **134** | ✅ 差 0 |
+
+> 📌 推送走 **SSH**（remote = `git@github.com:surui1981/gold-etf-analyzer.git`，
+> 密钥 `~/.ssh/id_ed25519_github`）⇒ **不需要任何 token**、不会过期、不进对话。
+> 判据是**远端回读**（`git ls-remote`），**不是** `git push | tail` 的退出码（恒 0）。
+>
+> ⚠ **顺带补推了 `v0.128.7`**：该版 2026-12-06 就已发版（4 处版本号 + CHANGELOG 段 +
+> 里程碑登记齐备），但当时**没打 tag** ⇒ 留下「有 CHANGELOG 段、无 tag」的缺口
+> （§二 表里那 2 个缺口中的一）。本轮补打，指向该版的**发版 commit** `3fb56cb`
+> （**不是** HEAD —— 其后还排着纯文档 commit），与既有 tag 的指向约定一致。
+
 ### 本轮：V0.128.7（2026-12-06 发版 · 移动端抽屉补齐子页）
 
 | 项 | 状态 |
