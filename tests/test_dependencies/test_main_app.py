@@ -381,6 +381,63 @@ class TestRequireUserSingleUserFallback:
         assert user.id == LEGACY_USER_ID
         assert user.role == ROLE_OWNER
 
+    async def test_auth_me_serialization_survives_detached_instance(
+        self, no_lifespan_client: AsyncClient
+    ) -> None:
+        """``GET /api/v1/auth/me`` 在单用户模式下必须 200（**V0.129.0 hotfix 防回归**）。
+
+        ⚠ **这是一个与「role 列缺失」完全无关的独立缺陷**：
+        ``require_user`` 的 ``load_only`` 只列了
+        ``id / email / display_name / is_active / password_hash``，
+        **漏了 ``created_at`` / ``updated_at`` / ``last_login_at``** ⇒ 这三列是
+        **deferred**（未加载）⇒ ``UserOut.model_validate(user)`` 读
+        ``created_at`` / ``last_login_at`` 时触发 lazy load
+        ⇒ **session 此时已关闭** ⇒ ``DetachedInstanceError``
+        ⇒ 端点返回 **500**。
+
+        ⇒ **即使 schema 完全正确（``role`` 列在、迁移链建出的库）也会炸** ——
+        这就是为什么"线上 500"不能只靠"补 role 列"来解释。
+
+        本用例走**完整端点路径**（而不是只调 ``require_user``）：
+        只有真正经过 Pydantic 序列化，才能覆盖到 deferred 加载这个环节。
+        """
+        from datetime import datetime
+
+        from sqlalchemy import select
+
+        from app.models.user import LEGACY_USER_ID, ROLE_OWNER, User
+        from app.repositories.db import async_session_factory
+
+        # no_lifespan_client 跳过了 main._bootstrap_default_user，需手动建 LEGACY_USER
+        async with async_session_factory() as session:
+            existing = (
+                await session.execute(select(User).where(User.id == LEGACY_USER_ID))
+            ).scalar_one_or_none()
+            if existing is None:
+                session.add(
+                    User(
+                        id=LEGACY_USER_ID,
+                        email="legacy@test",
+                        display_name="Legacy",
+                        password_hash="x",
+                        role=ROLE_OWNER,
+                        is_active=True,
+                        created_at=datetime(2026, 1, 1),
+                        last_login_at=datetime(2026, 1, 1),
+                    )
+                )
+                await session.commit()
+
+        r = await no_lifespan_client.get("/api/v1/auth/me")
+        assert r.status_code == 200, (
+            f"单用户模式下 /auth/me 应 200，实际 {r.status_code}: {r.text[:300]}"
+        )
+        body = r.json()
+        # 序列化出来的三个时间字段必须是真实值（不是 None）
+        assert body["created_at"] is not None, "created_at 不该是 None"
+        assert body["last_login_at"] is not None, "last_login_at 不该是 None"
+        assert body["role"] in ("owner", "member")
+
     async def test_favorites_endpoint_works_in_single_user_mode(
         self, no_lifespan_client: AsyncClient
     ) -> None:

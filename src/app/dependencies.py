@@ -606,6 +606,16 @@ async def require_user(
         # ``alembic-stale-revision-recovery.md``）。直接 ``select(User)``
         # 会 SELECT ``role`` → ``OperationalError: no such column``。
         # 用 ``load_only`` 只读确实存在的列 + ``set_committed_value`` 补 role。
+        #
+        # ⚠⚠ V0.129.0 hotfix（**与 role 无关的独立缺陷**）：上面的 ``load_only``
+        # **漏了 ``created_at`` / ``updated_at`` / ``last_login_at``** 三列
+        # ⇒ 它们是 **deferred**（未加载）⇒ 下游 ``UserOut.model_validate(user)``
+        # 读 ``created_at`` / ``last_login_at`` 时触发 lazy load
+        # ⇒ **session 已关闭** ⇒ ``DetachedInstanceError``
+        # ⇒ ``GET /api/v1/auth/me`` 返回 500
+        # （**即使 schema 完全正确也炸** —— 已在"迁移链建出的正确库"上实测复现）。
+        # ⇒ 这三列在**三种 users 形状里都存在**（迁移链 / legacy / 生产 MySQL，
+        # 实测确认），故可**无条件** load。
         from sqlalchemy import select
         from sqlalchemy.orm import load_only
         from sqlalchemy.orm.attributes import set_committed_value
@@ -622,6 +632,12 @@ async def require_user(
                             User.display_name,
                             User.is_active,
                             User.password_hash,
+                            # ⚠ 这三列**必须**显式 load：UserOut / UserAdminOut
+                            # 都要读 created_at / last_login_at；漏了 ⇒ deferred
+                            # ⇒ session 关闭后再读 ⇒ DetachedInstanceError（500）。
+                            User.created_at,
+                            User.updated_at,
+                            User.last_login_at,
                         )
                     )
                 )
