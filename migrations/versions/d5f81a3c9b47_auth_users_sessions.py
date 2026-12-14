@@ -38,106 +38,140 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    """Upgrade schema."""
-    op.create_table(
-        "users",
-        sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
-        sa.Column(
-            "email",
-            sa.String(length=255),
-            nullable=False,
-            comment="登录名（小写）",
-        ),
-        sa.Column(
-            "display_name",
-            sa.String(length=64),
-            nullable=False,
-            server_default="",
-            comment="展示名（顶栏 chip）",
-        ),
-        sa.Column(
-            "password_hash",
-            sa.String(length=255),
-            nullable=False,
-            comment="bcrypt 哈希，明文永不落库",
-        ),
-        sa.Column(
-            "role",
-            sa.String(length=16),
-            nullable=False,
-            server_default="member",
-            comment="角色：owner（可管用户）/ member",
-        ),
-        sa.Column(
-            "is_active",
-            sa.Boolean(),
-            nullable=False,
-            server_default=sa.true(),
-            comment="False = 已禁用（登录被拒 + 会话作废）",
-        ),
-        sa.Column(
-            "created_at",
-            sa.DateTime(timezone=True),
-            server_default=sa.text("(CURRENT_TIMESTAMP)"),
-            nullable=False,
-        ),
-        sa.Column(
-            "updated_at",
-            sa.DateTime(timezone=True),
-            server_default=sa.text("(CURRENT_TIMESTAMP)"),
-            nullable=False,
-        ),
-        sa.Column(
-            "last_login_at",
-            sa.DateTime(timezone=True),
-            nullable=True,
-            comment="最近一次登录成功时间",
-        ),
-        sa.PrimaryKeyConstraint("id"),
-    )
-    # unique=True + index=True 在 SQLAlchemy 侧生成的就是「唯一索引」，名称固定 ix_users_email。
-    op.create_index("ix_users_email", "users", ["email"], unique=True)
+    """Upgrade schema.
 
-    op.create_table(
-        "sessions",
-        sa.Column(
-            "id",
-            sa.String(length=64),
-            nullable=False,
-            comment="不透明会话 ID（cookie 值本身）",
-        ),
-        sa.Column("user_id", sa.Integer(), nullable=False, comment="归属用户 users.id"),
-        sa.Column(
-            "expires_at",
-            sa.DateTime(timezone=True),
-            nullable=False,
-            comment="过期时间（朴素 UTC，绝对过期）",
-        ),
-        sa.Column(
-            "last_seen_at",
-            sa.DateTime(timezone=True),
-            nullable=True,
-            comment="最近一次用该会话发请求的时间",
-        ),
-        sa.Column(
-            "revoked_at",
-            sa.DateTime(timezone=True),
-            nullable=True,
-            comment="非空 = 已撤销（登出 / 改密 / 禁用）",
-        ),
-        sa.Column("user_agent", sa.String(length=256), nullable=True),
-        sa.Column("ip", sa.String(length=64), nullable=True),
-        sa.Column(
-            "created_at",
-            sa.DateTime(timezone=True),
-            server_default=sa.text("(CURRENT_TIMESTAMP)"),
-            nullable=False,
-        ),
-        sa.PrimaryKeyConstraint("id"),
-    )
-    op.create_index("ix_sessions_user_id", "sessions", ["user_id"])
-    op.create_index("ix_sessions_expires_at", "sessions", ["expires_at"])
-    op.create_index("ix_sessions_user_revoked", "sessions", ["user_id", "revoked_at"])
+    ⚠ **V0.129.0 hotfix：`users` 表加了存在性守卫。**
+
+    原实现是裸 ``op.create_table("users", ...)`` ⇒ 在**已经有** ``users`` 表的库上
+    必炸 ``sqlite3.OperationalError: table users already exists``（已实测复现）。
+
+    ⚠ **这不是假想**：生产库与开发 SQLite 的 ``users`` 表**早于本迁移**就存在
+    （legacy 形状：``username`` + 无 ``role``），而它们的 ``alembic_version``
+    却一路标到了 head ⇒ **版本号在骗人**（详见
+    ``docs/engineering-audit.md`` §3.3 与 ``docs/engineering-plan.md`` §二 A）。
+
+    ⇒ 加守卫后：表已存在就**跳过建表**，让后续的
+    ``u3v4w5x6y7z_converge_users_shape`` 收敛它的形状。
+
+    ⚠ 守卫只包住 ``users``（**不是**整个 ``upgrade()``）⇒
+    ``sessions`` 表与它的三个索引**照建** —— 否则「users 已存在」会把
+    sessions 一起跳过（实测：新库被 stamp 到本迁移之前再 upgrade 时
+    会报 "no such table: sessions"）。
+
+    ⚠ **存在性要在建表之前判断一次并记住**（``_users_exists``）——
+    不能在建表之后再看（那时表已经在了 ⇒ 新建库的 ``ix_users_email``
+    会被跳过，实测新建库的 users 表**没有唯一索引**）。
+    """
+    _users_exists = "users" in sa.inspect(op.get_bind()).get_table_names()
+    if not _users_exists:
+        op.create_table(
+            "users",
+            sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
+            sa.Column(
+                "email",
+                sa.String(length=255),
+                nullable=False,
+                comment="登录名（小写）",
+            ),
+            sa.Column(
+                "display_name",
+                sa.String(length=64),
+                nullable=False,
+                server_default="",
+                comment="展示名（顶栏 chip）",
+            ),
+            sa.Column(
+                "password_hash",
+                sa.String(length=255),
+                nullable=False,
+                comment="bcrypt 哈希，明文永不落库",
+            ),
+            sa.Column(
+                "role",
+                sa.String(length=16),
+                nullable=False,
+                server_default="member",
+                comment="角色：owner（可管用户）/ member",
+            ),
+            sa.Column(
+                "is_active",
+                sa.Boolean(),
+                nullable=False,
+                server_default=sa.true(),
+                comment="False = 已禁用（登录被拒 + 会话作废）",
+            ),
+            sa.Column(
+                "created_at",
+                sa.DateTime(timezone=True),
+                server_default=sa.text("(CURRENT_TIMESTAMP)"),
+                nullable=False,
+            ),
+            sa.Column(
+                "updated_at",
+                sa.DateTime(timezone=True),
+                server_default=sa.text("(CURRENT_TIMESTAMP)"),
+                nullable=False,
+            ),
+            sa.Column(
+                "last_login_at",
+                sa.DateTime(timezone=True),
+                nullable=True,
+                comment="最近一次登录成功时间",
+            ),
+            sa.PrimaryKeyConstraint("id"),
+        )
+    # unique=True + index=True 在 SQLAlchemy 侧生成的就是「唯一索引」，名称固定 ix_users_email。
+    # ⚠ 只在**本次真的建了表**时才建：legacy 表已有 email 的唯一约束
+    #    （uq_users_email）⇒ 再建会造成 email 上挂两重唯一性。
+    #    形状统一由 u3v4w5x6y7z 负责。
+    if not _users_exists:
+        op.create_index("ix_users_email", "users", ["email"], unique=True)
+
+    # ⚠ sessions 同样加守卫（与 users 同类问题：历史库里它也早于本迁移存在）
+    _sessions_exists = "sessions" in sa.inspect(op.get_bind()).get_table_names()
+    if not _sessions_exists:
+        op.create_table(
+            "sessions",
+            sa.Column(
+                "id",
+                sa.String(length=64),
+                nullable=False,
+                comment="不透明会话 ID（cookie 值本身）",
+            ),
+            sa.Column("user_id", sa.Integer(), nullable=False, comment="归属用户 users.id"),
+            sa.Column(
+                "expires_at",
+                sa.DateTime(timezone=True),
+                nullable=False,
+                comment="过期时间（朴素 UTC，绝对过期）",
+            ),
+            sa.Column(
+                "last_seen_at",
+                sa.DateTime(timezone=True),
+                nullable=True,
+                comment="最近一次用该会话发请求的时间",
+            ),
+            sa.Column(
+                "revoked_at",
+                sa.DateTime(timezone=True),
+                nullable=True,
+                comment="非空 = 已撤销（登出 / 改密 / 禁用）",
+            ),
+            sa.Column("user_agent", sa.String(length=256), nullable=True),
+            sa.Column("ip", sa.String(length=64), nullable=True),
+            sa.Column(
+                "created_at",
+                sa.DateTime(timezone=True),
+                server_default=sa.text("(CURRENT_TIMESTAMP)"),
+                nullable=False,
+            ),
+            sa.PrimaryKeyConstraint("id"),
+        )
+    # ⚠ 同理：只在**本次真的建了表**时才建索引（否则 "index ... already exists"）
+    if not _sessions_exists:
+        op.create_index("ix_sessions_user_id", "sessions", ["user_id"])
+        op.create_index("ix_sessions_expires_at", "sessions", ["expires_at"])
+        op.create_index("ix_sessions_user_revoked", "sessions", ["user_id", "revoked_at"])
 
 
 def downgrade() -> None:
