@@ -154,6 +154,18 @@ jobs:
         if: always() && steps.install.outcome == 'success'
         run: uv run python scripts/check_readme_facts.py
 
+      # V0.129.0 新增：ORM 声明的表结构 ↔ **真实库**的逐列对账。
+      # ⚠ 这道门禁补的是三处「只会说绿」的洞：
+      #    ① 测试库用 create_all 建 ⇒ 永远等于 ORM ⇒ 漂移结构上测不出来
+      #    ② CI 不跑迁移链 ⇒ 生产用的建库路径从未被执行过
+      #    ③ _verify_mysql_schema() 只比表名 ⇒ 列级漂移不可见
+      # 动机：V0.128.8 实跑审计查出生产 users 表缺 role 列 ⇒ 三个端点 500，
+      # 而**当时没有任何门禁报红**。
+      # ⚠ CI 模式会重建一个临时库（alembic + 运行时补列）⇒ 约 10s。
+      - name: Schema drift gate (ORM metadata vs real DB columns)
+        if: always() && steps.install.outcome == 'success'
+        run: uv run python scripts/check_schema_drift.py
+
       - name: Upload pytest junit (失败时方便定位)
         if: always()
         uses: actions/upload-artifact@v7

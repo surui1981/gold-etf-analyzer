@@ -14,9 +14,9 @@
 | 静态页 | **23** | 含 1 个 `admin/users.html` 子页 |
 | 顶栏场景 | **8** | 首页 / 今日要闻 / 决策 / 持仓 / 情报 / 报告存档 / 配置 / AI 智能分析 |
 | 顶栏子页 | **15** | 挂在场景下的二级入口（命令面板 ⌘K / Ctrl+K 可直达） |
-| 脚本门禁 | **16** | `scripts/check_*`，CI 跑其中 7 道（其余手动） |
+| 脚本门禁 | **17** | `scripts/check_*`，CI 跑其中 8 道（其余手动） |
 | 里程碑 | **14** | `docs/releases/milestones/`，演进脉络 |
-| 测试用例 | **2316** | CI 口径（按文件名排除 2 个联网 fetcher 文件） |
+| 测试用例 | **2348** | CI 口径（按文件名排除 2 个联网 fetcher 文件） |
 | i18n key | **1630/1516/1631** | 简体中文 / 繁體中文 / English 三语字典条目数 |
 <!-- facts:end -->
 
@@ -133,10 +133,10 @@ python -m pytest -q --tb=short -p no:cacheprovider \
 ruff check src tests && ruff format --check src tests
 ```
 
-**16 道脚本门禁**（`scripts/check_*`）：静态页/端点声明对账 · 死链与锚点 · 版本 4 处同步 ·
+**17 道脚本门禁**（`scripts/check_*`）：静态页/端点声明对账 · 死链与锚点 · 版本 4 处同步 ·
 SW 缓存与 PWA 资产 · 三语 key 覆盖 · 依赖声明 · **README 派生事实** · 前端渲染行为 ·
-路由双向验证 · 时效接线一致性 …… 完整清单与「CI 跑哪几道」见
-[docs/development.md](docs/development.md)。
+**schema 漂移**（ORM ↔ 真实库逐列对账）· 路由双向验证 · 时效接线一致性 ……
+完整清单与「CI 跑哪几道」见 [docs/development.md](docs/development.md)。
 
 > ⚠ **前端没有构建步骤** —— JS 写错不会被编译期拦截，却会让整页脚本失效。
 > 改完 `static/*.html` / `static/*.js` 务必跑 `check_static_js.py`，

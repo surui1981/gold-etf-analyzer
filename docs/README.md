@@ -110,6 +110,7 @@ docs/
 | `check_version_sync.py` | 4 处版本号不一致；CHANGELOG 版本段乱序/重复；当前版本缺发布记录或未登记；**`version-status.md` 基线过期** | 版本文件 + CHANGELOG + `docs/releases/index.md` + `docs/version-status.md` |
 | `check_readme_facts.py` | **README/docs 里的派生事实**（当前版本 / 用例数 / 门禁数 / 页面数 / 里程碑份数 / i18n key 数）与代码实际值对不上 | `README.md` + `docs/*.md`（**只认文档里被 facts 锚点包住的那一段**；锚点外的历史值一律不管） |
 | `check_routes.py` | 路由与文档双向验证 | 运行时 |
+| `check_schema_drift.py` | **ORM 声明的表结构 ↔ 真实库的列集合 / 类型家族 / 唯一性 / 可空性**对不上（缺列 ⇒ SELECT 报 Unknown column；多余 NOT NULL 无默认列 ⇒ INSERT 报 1364） | **CI 模式**：重建临时库（alembic + 运行时补列）后对账；**运维模式**：`--db-url` 指向活库 |
 
 **四条踩过的坑**：
 
