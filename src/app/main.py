@@ -169,6 +169,88 @@ async def _ensure_default_account() -> None:
         logger.warning("default account ensure failed (%s)", exc)
 
 
+async def _bootstrap_default_user() -> None:
+    """保障单用户模式的 LEGACY_USER（id=1）存在（V0.129.0，幂等）。
+
+    为什么需要它
+    ------------
+    单用户模式（``AUTH_ENABLED=false``）下，``require_user`` 会回退去读
+    ``users`` 表里 id=1 那一行（``src/app/dependencies.py`` 的单用户回退分支）。
+    ⇒ **那一行必须存在**，否则所有走 ``Depends(require_user)`` 的端点
+    （``/ask``、``/api/v1/auth/me``、收藏…）在单用户部署下**直接 401**。
+
+    ⚠ **此前没有任何代码创建它** —— 生产那一行是**史前代码**（早于 git 历史）
+    写的；本函数是第一次把这个隐含前提**显式化**。
+    （``src/app/dependencies.py`` 与 ``tests/`` 的注释里引用过一个叫
+    ``main._bootstrap_default_user`` 的函数，但它**从来不存在**。）
+
+    ⚠ **两种 users 形状都要能跑**：
+    生产 MySQL 在 V0.129.1 的定向 ALTER 之前，``users`` 表**还没有 ``role`` 列**
+    （legacy 形状）⇒ 用 ORM 建行会报 ``Unknown column 'role'``。
+    ⇒ 这里**按实际存在的列**拼 INSERT，不依赖 ORM 的列声明。
+
+    幂等：已存在则不动（不覆盖既有数据）。
+    """
+    try:
+        from sqlalchemy import text
+
+        from app.models.user import LEGACY_USER_ID, ROLE_OWNER
+        from app.repositories.db import async_session_factory
+
+        async with async_session_factory() as session:
+            # 读实际有哪些列（两种形状都兼容）。
+            # ⚠ **PRAGMA table_info 是 SQLite 专用**，MySQL 上会直接报语法错
+            #    ⇒ 必须按方言分支（照 db_migrate.py 的做法：它整个模块都是
+            #    SQLite 专用并在入口处按 dialect 短路）。
+            if engine.dialect.name == "sqlite":
+                rows = await session.execute(text("PRAGMA table_info(users)"))
+                cols = {r[1] for r in rows}
+            else:
+                rows = await session.execute(
+                    text(
+                        "SELECT column_name FROM information_schema.columns "
+                        "WHERE table_schema = DATABASE() AND table_name = 'users'"
+                    )
+                )
+                cols = {r[0] for r in rows}
+            if not cols:
+                logger.warning("default user bootstrap skipped: users table missing")
+                return
+
+            existing = await session.execute(
+                text("SELECT id FROM users WHERE id = :uid"), {"uid": LEGACY_USER_ID}
+            )
+            if existing.first() is not None:
+                return  # 已存在 ⇒ 不动（幂等）
+
+            # 按实际存在的列拼 INSERT（legacy 形状没有 role ⇒ 不写它）
+            values: dict[str, object] = {
+                "id": LEGACY_USER_ID,
+                # legacy 形状的登录名在 username 列；目标形状在 email 列
+                "email": "owner@localhost.local",
+                "username": "owner",
+                "display_name": "默认用户（单用户模式 / 首次登录需设密码）",
+                # ⚠ 不是 bcrypt 哈希 ⇒ 该账号**不能登录**（与既有行的语义一致：
+                #   单用户模式不靠密码；开多用户时要先走"重置密码"）
+                "password_hash": "!uninit!",
+                "role": ROLE_OWNER,
+                "is_active": True,
+                "is_default": True,
+                "created_at": "1970-01-01 00:00:00",
+                "updated_at": "1970-01-01 00:00:00",
+            }
+            use = {k: v for k, v in values.items() if k in cols}
+            names = ", ".join(use)
+            marks = ", ".join(f":{k}" for k in use)
+            await session.execute(text(f"INSERT INTO users ({names}) VALUES ({marks})"), use)
+            await session.commit()
+        logger.info("default user ready: id=%s", LEGACY_USER_ID)
+    except Exception as exc:
+        # ⚠ 引导失败**不阻断启动**（与 _ensure_default_account 同策略）：
+        #    单用户模式缺这一行 ⇒ 那些端点 401，但其余功能仍可用。
+        logger.warning("default user bootstrap failed (%s)", exc)
+
+
 async def _backfill_news_categories() -> None:
     """V0.105：启动时一次性把 news_feed_items 历史 NULL 行打上类目标签。
 
@@ -474,6 +556,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await ensure_sqlite_optimizations(engine)
     # 单用户多账本：保障默认账本存在（承接历史数据，幂等）
     await _ensure_default_account()
+    # 单用户模式：保障 LEGACY_USER（id=1）存在（此前无任何代码创建它 ⇒
+    # 那一行只在"史前代码"建过；缺它 ⇒ 走 require_user 的端点在单用户下 401）
+    await _bootstrap_default_user()
     # V0.105：news 类目历史数据回填（spawn_background 异步执行，不阻塞启动）
     _spawn_background(_backfill_news_categories())
     # V0.107：news_feed_daily 最近 30 天历史聚合回填（spawn_background）

@@ -276,6 +276,95 @@ class TestLifespan:
             assert app.title == "黄金价格投资辅助工具"
 
 
+# ──────────────── LEGACY_USER 引导（V0.129.0） ────────────────
+
+
+class TestBootstrapDefaultUser:
+    """``main._bootstrap_default_user()``：保障单用户模式的 id=1 那行存在。
+
+    ⚠ **此前没有任何代码创建它** —— 生产那一行是**史前代码**（早于 git 历史）
+    写的；``src/app/dependencies.py`` 与本文件的多处注释引用过一个叫
+    ``main._bootstrap_default_user`` 的函数，但它**从来不存在**。
+
+    ⇒ 缺它 ⇒ 单用户部署下所有走 ``Depends(require_user)`` 的端点
+    （``/ask``、``/api/v1/auth/me``、收藏…）**直接 401**。
+    """
+
+    async def test_creates_legacy_user_when_missing(self) -> None:
+        """表里没有 id=1 ⇒ 引导建出来。"""
+        from sqlalchemy import text
+
+        from app.main import _bootstrap_default_user
+        from app.models.user import LEGACY_USER_ID, ROLE_OWNER
+        from app.repositories.db import async_session_factory
+
+        async with async_session_factory() as session:
+            await session.execute(text(f"DELETE FROM users WHERE id = {LEGACY_USER_ID}"))
+            await session.commit()
+
+        await _bootstrap_default_user()
+
+        async with async_session_factory() as session:
+            row = (
+                await session.execute(
+                    text("SELECT id, email, role FROM users WHERE id = :uid"),
+                    {"uid": LEGACY_USER_ID},
+                )
+            ).fetchone()
+        assert row is not None, "LEGACY_USER 应被建出来"
+        assert row[0] == LEGACY_USER_ID
+        assert row[2] == ROLE_OWNER, "单用户模式下这一行必须是 owner（否则 require_owner 403）"
+
+    async def test_is_idempotent(self) -> None:
+        """已有 id=1 ⇒ **不动**它（幂等，不覆盖既有数据）。"""
+        from sqlalchemy import text
+
+        from app.main import _bootstrap_default_user
+        from app.models.user import LEGACY_USER_ID
+        from app.repositories.db import async_session_factory
+
+        # ⚠ conftest 的 _reset_db 每个用例前重建表 ⇒ users 表此刻是**空的**
+        #    ⇒ 得先造出那一行（否则 UPDATE 影响 0 行、断言会误判引导"覆盖了"）
+        async with async_session_factory() as session:
+            await session.execute(
+                text(
+                    "INSERT INTO users (id, email, display_name, password_hash, role, "
+                    "is_active, created_at, updated_at) VALUES "
+                    "(:uid, 'keep@test.local', '保留我', 'x', 'member', 1, "
+                    "'2026-01-01 00:00:00', '2026-01-01 00:00:00')"
+                ),
+                {"uid": LEGACY_USER_ID},
+            )
+            await session.commit()
+
+        await _bootstrap_default_user()
+
+        async with async_session_factory() as session:
+            name = (
+                await session.execute(
+                    text("SELECT display_name FROM users WHERE id = :uid"),
+                    {"uid": LEGACY_USER_ID},
+                )
+            ).scalar_one()
+        assert name == "保留我", "引导不该覆盖已存在的行"
+
+    async def test_lifespan_creates_it(self) -> None:
+        """lifespan 跑完 ⇒ id=1 那行存在（这是它真正的用途）。"""
+        from sqlalchemy import text
+
+        from app.models.user import LEGACY_USER_ID
+        from app.repositories.db import async_session_factory
+
+        async with app.router.lifespan_context(app):
+            async with async_session_factory() as session:
+                exists = (
+                    await session.execute(
+                        text("SELECT id FROM users WHERE id = :uid"), {"uid": LEGACY_USER_ID}
+                    )
+                ).first()
+            assert exists is not None, "lifespan 应保证 LEGACY_USER 存在"
+
+
 # ──────────────── 杂项：404 处理 ────────────────
 
 
