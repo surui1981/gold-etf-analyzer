@@ -4,6 +4,41 @@
 >
 > 详细 release notes 见 [docs/releases/](docs/releases/) 系列
 
+## [V0.129.1] · 2026-12-16
+
+`生产库收敛：MySQL 的 users 表定向 ALTER + 注册端点关闭` — fix
+
+> 起因：V0.129.0 在 SQLite 侧收敛了形状，但**生产 MySQL 不能跑 Alembic**
+> ⇒ 只能定向 ALTER。⚠ **单独占一个版本号**：代码版本可 `git revert`，
+> 库结构变更要**反向 DDL + 数据回填** ⇒ 混在一版里回滚时会以为"退代码就够了"。
+
+- ✨ **生产 MySQL 的 `users` 表已收敛**（legacy → ORM 形状）
+  8 步：加 `role` → email 从 username 回填 → `role='owner'` → email 改 NOT NULL
+  → 丢 `uq_users_username` → 丢 `username` → 丢 `is_default` → 索引改名 `ix_users_email`
+  ⚠ MySQL 分支**禁跑 Alembic**（`migrations/env.py` 硬性拒绝；那些迁移是"从零建库"脚本，
+  在已有表的库上会中途失败、留下**半迁移 schema** 且版本号已推进）⇒ 定向 ALTER 是唯一路
+- ✨ **新工具 `scripts/converge_users_mysql.py`**
+  `--rehearse`（同库影子表跑完整套 ALTER，验完删掉，**不需要 root**）
+  / `--dry-run` / `--apply` / `--rollback`（**反向 DDL**）
+  ⚠ DDL 在 MySQL 里隐式提交 ⇒ 连接用 `isolation_level="AUTOCOMMIT"`
+- 🔒 **生产注册端点此前是开着的**（真实缺陷）
+  `.env.prod` **没有** `ALLOW_REGISTRATION` ⇒ 取默认 `true`
+  ⇒ 实测 `POST /api/v1/auth/register` 返回 **200 并真的建了一行用户**
+  ⇒ 已补 `ALLOW_REGISTRATION=false`（`.env.prod.example` 里**本来就有**这一项，
+  ⚠ **从 example 拷出来的老 `.env.prod` 未必有** ⇒ 升级时要逐项对一遍）
+- ✅ **验收**：服务已重启（`info.version = 0.129.1`）⇒
+  `GET /api/v1/auth/me` **200**（此前 500）· `GET /api/v1/admin/users` **200**（此前 500）·
+  `POST /api/v1/auth/register` **403 registration_disabled**（此前 200 建用户）
+  ⇒ **全部 90 个 GET 端点扫一遍：0 个 5xx**
+- 🔒 **安全前置（按 `docs/engineering-plan.md` §二 D 逐条做完）**
+  ① 备份 `data/backups/gold_etf-2026-12-16.sql.gz`（25 张表）
+  ② 验"能恢复"：gzip 流完整 + CREATE TABLE 数与库一致 + **把 dump 里的 `users`
+     恢复到影子表逐行比对 ⇒ 逐行一致**
+     （官方 `verify_backup_restore.sh` 需 root 的 `debian.cnf` ⇒ 用了等效的自验）
+  ③ **影子表演练**：8 步全过 + 收敛后核对通过 + 影子表已清理 + **真表未被触碰**
+  ④ 才动真表
+  ⑤ 反向计划已备（`--rollback`）
+
 ## [V0.129.0] · 2026-12-15
 
 `工程化 P0 止血：users 表收敛 + /auth/me 500 修复 + schema 漂移门禁` — fix

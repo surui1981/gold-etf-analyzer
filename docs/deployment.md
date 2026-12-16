@@ -89,6 +89,12 @@ $EDITOR .env.prod
 - `DATABASE_URL`：见 §0.1。⚠️ `.env.prod.example` 的默认值是 **Docker 路径** `sqlite+aiosqlite:////app/data/gold_etf.db` —— 路径 A 必须改（MySQL 串，或相对路径 `sqlite+aiosqlite:///./data/gold_etf.db`）
 - `RATE_LIMIT_PER_MIN`：见 §0.3
 - `AUTH_ENABLED` / `SESSION_COOKIE_SECURE` / `TRUST_PROXY_HEADERS`：见 §0.2
+- ⚠️ **`ALLOW_REGISTRATION=false`**：自助注册开关。
+  ⚠️ **不设它 ⇒ 取默认 `true` ⇒ 注册端点开放**（实测：2026-12-16 在生产上
+  `POST /api/v1/auth/register` 返回 200 并**真的建了一行用户**）。
+  ⚠️ `.env.prod.example` 里有这一项，但**从它拷出来的老 `.env.prod` 未必有**
+  ⇒ 升级时**逐项对一遍**，别以为"拷了 example 就等于配全了"。
+  单用户 / LAN 部署：应为 `false`（要加账号时由管理员开）。
 - `SMTP_*` / `SERVERCHAN_SENDKEY`：可选；留空 = 禁用对应渠道
 
 **MySQL 库准备（首次）**：

@@ -372,6 +372,11 @@ def main(argv: list[str] | None = None) -> int:
         help="只打印计划，不做任何改动",
     )
     parser.add_argument(
+        "--apply",
+        action="store_true",
+        help="**执行**（默认行为；写出来是为了让意图显式，不带它也会执行）",
+    )
+    parser.add_argument(
         "--rollback",
         action="store_true",
         help="**反向**计划：把目标形状还原成 legacy 形状（代码可 git revert，库结构要反向 DDL）",

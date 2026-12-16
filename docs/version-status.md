@@ -1,6 +1,6 @@
 # 应用版本状态（单一真源）
 
-> **基线：V0.129.0** ｜ **最近更新**：2026-12-16 ｜ **状态**：代码一致，**服务待重启**（运行中 = `0.128.7`）**
+> **基线：V0.129.1** ｜ **最近更新**：2026-12-16 ｜ **状态**：代码一致，**服务已重启**（运行中 = `0.129.1`）**
 >
 > 这份文档回答一个问题：**「这个应用现在到底是哪个版本？」**
 > 答案散落在 6 个地方（4 处代码版本号 + CHANGELOG + git tag + release notes），
@@ -9,12 +9,11 @@
 
 ## 一句话结论
 
-**当前版本 = 0.129.0**，代码里 4 处版本号完全一致（`__init__.py` / `pyproject.toml` / `uv.lock` / `static/sw.js`），
-但**运行中的 8888 服务仍报 `0.128.7`** ⇒ **服务待重启**。
-⚠ 本版**改了 `src/` 与 `migrations/`**（不是纯文档）⇒ 重启后会真正生效：
-`require_user` 的 `load_only` 补三列 ⇒ **`GET /api/v1/auth/me` 不再 500**。
-但**生产 MySQL 的 `users` 表还没收敛** ⇒ `/admin/users` 与 `/auth/register` **仍会 500**
-（那是 V0.129.1 的定向 ALTER）。
+**当前版本 = 0.129.1**，代码里 4 处版本号完全一致（`__init__.py` / `pyproject.toml` / `uv.lock` / `static/sw.js`），
+**运行中的 8888 服务也报 `0.129.1`**（已用 systemd 重启 ⇒ 「代码 = 服务」）。
+✅ **线上三个 500 端点已全部恢复**：`/auth/me` 200 · `/admin/users` 200 ·
+`POST /auth/register` **403 registration_disabled**（生产注册端点已关闭）。
+⇒ **全部 90 个 GET 端点扫一遍：0 个 5xx**。
 **V0.117.0 是「规划中」，一行代码都还没写**（它是改进方向记录，不是交付）。
 工程化路线见 [engineering-plan.md](engineering-plan.md) §八。
 
@@ -24,28 +23,27 @@
 
 | 位置 | 文件 | 值 | 谁读它 |
 |---|---|---|---|
-| 运行时真源 | [src/app/__init__.py](../src/app/__init__.py) `__version__` | `0.129.0` | FastAPI `version=` → `/openapi.json` 的 `info.version` |
-| 包元数据 | [pyproject.toml](../pyproject.toml) `[project].version` | `0.129.0` | `pip` / `uv` 装包 |
-| 锁文件 | [uv.lock](../uv.lock) `package.gold-etf-analyzer` | `0.129.0` | `uv sync --frozen`（CI） |
-| PWA 缓存 | [static/sw.js](../static/sw.js) `const VERSION` | `v0.129.0` | Service Worker 缓存名 `gold-shell-*` / `gold-runtime-*` |
+| 运行时真源 | [src/app/__init__.py](../src/app/__init__.py) `__version__` | `0.129.1` | FastAPI `version=` → `/openapi.json` 的 `info.version` |
+| 包元数据 | [pyproject.toml](../pyproject.toml) `[project].version` | `0.129.1` | `pip` / `uv` 装包 |
+| 锁文件 | [uv.lock](../uv.lock) `package.gold-etf-analyzer` | `0.129.1` | `uv sync --frozen`（CI） |
+| PWA 缓存 | [static/sw.js](../static/sw.js) `const VERSION` | `v0.129.1` | Service Worker 缓存名 `gold-shell-*` / `gold-runtime-*` |
 
 **运行中验证**（主入口 `192.168.0.204:8888`）：
 
 ```
-GET /openapi.json  →  info.version = 0.128.7   ← ⚠ 服务未重启（本版改了 src/，见下）
+GET /openapi.json  →  info.version = 0.129.1   ← 与代码一致 ✅
 GET /              →  307 → /static/trend.html → 200
 ```
 
-> ⚠ **本版**改了 `src/` 与 `migrations/`**（不是纯文档）⇒ 服务**待重启**。
-> 重启后会真正生效的有：
-> - **`GET /api/v1/auth/me` 不再 500**（`require_user` 的 `load_only` 补了三列）
-> - 开发 SQLite 的 `users` 表被新迁移**自动收敛**（legacy → ORM 形状）
-> - `_bootstrap_default_user()` 保证 id=1 那行存在（此前无任何代码创建它）
+> ✅ **服务已用 systemd 重启**（`gold-etf-analyzer.service`），运行中 = `0.129.1`。
+> **线上三个 500 端点已全部恢复**：
+> - `GET /api/v1/auth/me` → **200**（V0.129.0 的 `load_only` 补三列）
+> - `GET /api/v1/admin/users` → **200**（V0.129.1 的生产 MySQL 定向 ALTER）
+> - `POST /api/v1/auth/register` → **403 registration_disabled**（生产注册端点已关闭）
 >
-> ⚠ **但生产 MySQL 的 `users` 表还没收敛** ⇒ `/api/v1/admin/users` 与
-> `POST /api/v1/auth/register` **仍会 500** ⇒ 那是 **V0.129.1** 的定向 ALTER
-> （MySQL 分支禁跑 Alembic ⇒ 只能手工 ALTER）。
-> ⇒ **重启服务不会让这两个端点恢复**，别误判。
+> ⇒ **全部 90 个 GET 端点扫一遍：0 个 5xx**。
+> ⚠ 回归本版时**两个版本号要一起看**：V0.129.0 = 代码侧（SQLite 迁移 + `load_only`），
+> V0.129.1 = 库侧（生产 MySQL 定向 ALTER）⇒ **只升代码不 ALTER 库，端点仍会 500**。
 
 > ✅ **服务已用 systemd 重启**（`gold-etf-analyzer.service`，2026-11-07 10:06 首次拉起、
 > 2026-12-06 重启加载 V0.128.7）。这台机器上 8888 本来就是 systemd 托管的，
@@ -296,6 +294,21 @@ CI 的 `uv sync --frozen` 查 `pyproject.toml` ↔ `uv.lock`），
 > 且间歇性发生）⇒ 3 个宏观自动源同时不可用 ⇒ 全部退回 2026-08-28 的常量，
 > 而 `daily_macro_factors` 里明明存着前几轮抓到的真值。
 > 详见 [releases/milestones/m5-four-faces-and-ai-usability-v0.116-v0.120.md](releases/milestones/m5-four-faces-and-ai-usability-v0.116-v0.120.md)。
+
+### 本轮：V0.129.1（2026-12-16 发版 · 生产库收敛）
+
+| 项 | 状态 |
+|---|---|
+| 内容 | ✅ **生产 MySQL 的 `users` 表定向 ALTER**（legacy 形状 → ORM 形状）+ **关闭生产注册端点** |
+| 起因 | V0.129.0 只在 **SQLite** 侧收敛了形状；**生产 MySQL 禁跑 Alembic** ⇒ 只能定向 ALTER |
+| ✨ **做了什么** | 8 步：加 `role` → email 从 username 回填（`owner` → `owner@localhost.local`）→ `role='owner'` → email 改 NOT NULL → 丢 `uq_users_username` → 丢 `username` → 丢 `is_default` → 索引改名 `ix_users_email` |
+| 🔧 **工具** | 新增 `scripts/converge_users_mysql.py`：`--rehearse`（同库**影子表**跑完整套 ALTER，验完删掉，**不需要 root**）/ `--dry-run` / `--apply` / `--rollback`（**反向 DDL**）· 幂等（已是目标形状 ⇒ 空计划）· 日志密码打码 |
+| 🔒 **顺带修掉一个真实缺陷** | **生产注册端点此前是开着的**：`.env.prod` **没有** `ALLOW_REGISTRATION` ⇒ 取默认 `true` ⇒ 实测 `POST /api/v1/auth/register` 返回 **200 并真的建了一行用户** ⇒ 已补 `ALLOW_REGISTRATION=false`。⚠ `.env.prod.example` 里**本来就有**这一项 ⇒ **从 example 拷出来的老 `.env.prod` 未必有** ⇒ 升级时要逐项对一遍（已写进 `deployment.md` §1.3） |
+| 🔒 **安全前置**（`engineering-plan.md` §二 D 逐条做完） | ① 备份 `data/backups/gold_etf-2026-12-16.sql.gz`（25 张表）② 验"能恢复"：gzip 流完整 + CREATE TABLE 数与库一致 + **把 dump 里的 `users` 恢复到影子表逐行比对 ⇒ 逐行一致**（官方 `verify_backup_restore.sh` 需 root 的 `debian.cnf` ⇒ 用了等效的自验）③ **影子表演练** 8 步全过 + 核对通过 + 影子表已清理 + **真表未被触碰** ④ 才动真表 ⑤ 反向计划已备 |
+| ✅ **验收** | 服务已重启（`info.version = 0.129.1`）⇒ `/auth/me` **200**（此前 500）· `/admin/users` **200**（此前 500）· `POST /auth/register` **403 registration_disabled**（此前 200 建用户）⇒ **全部 90 个 GET 端点扫一遍：0 个 5xx** |
+| ⚠️ **回滚** | 代码可 `git revert`；**库结构要反向 DDL**（`--rollback`）⇒ 这正是本版**单独占版本号**的原因 |
+| 迁移 | ⚠️ **改了生产数据库结构**（ADD/DROP COLUMN + 索引改名）· 零 Alembic（MySQL 分支禁跑） |
+| `__version__` | ✅ 已 bump 到 `0.129.1`（4 处同步；`uv.lock` 由 `uv lock --offline` 生成，**非手改**） |
 
 ### 本轮：V0.129.0（2026-12-15 发版 · 工程化 P0 止血）
 

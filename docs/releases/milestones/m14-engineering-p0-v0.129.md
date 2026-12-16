@@ -3,7 +3,7 @@
 > **一句话**：把**「审计查出的线上缺陷」**修掉，并加一道门禁让**同类缺陷下次必被拦住** ——
 > 重点不是"修了一个 bug"，而是**"为什么 2316 个测试用例全绿而线上在 500"**。
 >
-> **发版区间**：V0.129.0 ｜ **状态**：活跃（最新里程碑）
+> **发版区间**：V0.129.0 – V0.129.1 ｜ **状态**：活跃（最新里程碑）
 > **本文件定位**：讲清**根因链**与**为什么现有防线全都失效**；
 > 完整计划见 [../../engineering-plan.md](../../engineering-plan.md)，实跑快照见 [../../engineering-audit.md](../../engineering-audit.md)。
 >
@@ -148,8 +148,11 @@ SQLite 侧漏算 `notnull_no_default` ⇒ 「INSERT 会炸」判定失效。已�
 
 | 版本 | 日期 | 内容 |
 |---|---|---|
+| V0.129.1 | 2026-12-16 | **生产库收敛** —— ① **生产 MySQL 的 `users` 表定向 ALTER**（legacy → ORM 形状，8 步：加 role / email 回填 / role=owner / email 改 NOT NULL / 丢 uq_users_username / 丢 username / 丢 is_default / 索引改名）—— ⚠ **MySQL 分支禁跑 Alembic** ⇒ 定向 ALTER 是唯一路 ② 新工具 `scripts/converge_users_mysql.py`（`--rehearse` 影子表演练 / `--dry-run` / `--apply` / `--rollback` 反向 DDL）③ **顺带修掉一个真实缺陷：生产注册端点此前是开着的**（`.env.prod` 缺 `ALLOW_REGISTRATION` ⇒ 默认 `true` ⇒ 实测注册返回 200 并真的建了用户）④ 验收：服务已重启 ⇒ `/auth/me` 200 · `/admin/users` 200 · `POST /auth/register` **403** ⇒ **全部 90 个 GET 端点 0 个 5xx** |
 | V0.129.0 | 2026-12-15 | **工程化 P0 止血** —— ① 修 `/auth/me` 的两个**独立**缺陷（`load_only` 漏三列 + schema 缺 `role` 列）② 新迁移 `u3v4w5x6y7z` 收敛 `users` 形状（legacy → ORM：email 取值 / role=owner / 丢弃 username 与 is_default）③ 给 V0.75.0 的 `users`/`sessions` 建表加存在性守卫 ④ **新增 `check_schema_drift.py`**（ORM ↔ 真实库逐列对账，补上三处「只会说绿」的洞）⑤ 补 `_bootstrap_default_user()`（此前只存在于注释里）· 新增测试 34 例（10 迁移 + 21 门禁 + 3 引导），反向验证逐条做过 |
 
 > ⚠ **V0.129.1（生产 MySQL 定向 ALTER）另发**：它是**动真数据**的一步 ——
 > 代码版本可 `git revert`，库结构变更要**反向 DDL + 数据回填** ⇒ 混在一版里
 > 回滚时会以为"退代码就够了"。
+> ✅ **已执行**（2026-12-16）：备份 → 验"能恢复"（dump 里的 users 恢复到影子表逐行比对一致）
+> → 影子表演练 8 步全过 → 才动真表 → 验收 **0 个 5xx**。

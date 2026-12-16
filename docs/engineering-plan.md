@@ -290,7 +290,7 @@ python scripts/check_docs_claims.py && python scripts/check_links.py && python s
 | 5 | `conftest.py` 支持迁移链建库 + CI 新 job（E1/E2） | 2 | 中（碰 2316 个用例的 fixture） |
 | 6 | 修 README 门禁数 + 扩 facts 门禁（F1/G1） | 3 | 低 |
 | 7 | 7 道手动门禁接 CI（F2–F4） | 3 | 中（浏览器门禁耗时与挂死） |
-| 8 | **生产 MySQL 定向 ALTER**（备份 → 演练 → 改 → 重启 → 验收） | 2、4 | **高（动真数据）** |
+| 8 | **生产 MySQL 定向 ALTER**（备份 → 演练 → 改 → 重启 → 验收） | 2、4 | **高（动真数据）** | ✅ **V0.129.1**（已执行，验收 0 个 5xx） |
 
 > **第 8 步刻意排在最后**：前面的步骤都是可回滚的代码/测试改动，
 > 生产库变更放在所有工具就位之后 ⇒ 万一要回滚，手上有 drift 门禁能立刻确认状态。
@@ -327,7 +327,7 @@ python scripts/check_docs_claims.py && python scripts/check_links.py && python s
 |---|---|---|---|
 | **V0.128.8** | 本轮文档侧成果（部署 runbook 重排 + 工程化审计 + 改进计划） | §一–§三 | ✅ **已发**（2026-12-10） |
 | **V0.129.0** | **P0 止血**：users 表收敛 + `load_only` 修复 + drift 门禁 + `bootstrap_default_user` | §二 A/B/C | ✅ **已发**（2026-12-15）—— 落地明细见 [M14 里程碑文档](releases/milestones/m14-engineering-p0-v0.129.md) |
-| **V0.129.1** | **生产 MySQL 定向 ALTER**（备份 → 演练 → 改 → 重启 → 验收） | §二 D | ⚠️ **单独打**：这是**动真数据**的一步，回滚代价与代码版本不同 |
+| **V0.129.1** | **生产 MySQL 定向 ALTER**（备份 → 演练 → 改 → 重启 → 验收） | §二 D | ✅ **已发**（2026-12-16）—— 单独打：这是**动真数据**的一步，回滚代价与代码版本不同 |
 | **V0.130.0** | **P1 门禁可信**：CI 跑迁移链建库 + 7 道手动门禁接入 + README 口径门禁化 | §三 E/F/G | ✅ 打 |
 | **V0.131.0+** | **P2 常规工程化**（mypy / pytest-cov / dependabot / pre-commit / nightly / release workflow / health 探 DB） | §五 H1–H9 | 逐项独立发 |
 
