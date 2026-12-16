@@ -295,6 +295,20 @@ CI 的 `uv sync --frozen` 查 `pyproject.toml` ↔ `uv.lock`），
 > 而 `daily_macro_factors` 里明明存着前几轮抓到的真值。
 > 详见 [releases/milestones/m5-four-faces-and-ai-usability-v0.116-v0.120.md](releases/milestones/m5-four-faces-and-ai-usability-v0.116-v0.120.md)。
 
+#### 推送状态：✅ **已推送**（2026-12-16 · **SSH**，tags `v0.129.0` + `v0.129.1`）
+
+| 项 | 远端 | 本地 | 一致 |
+|---|---|---|---|
+| `refs/heads/main` | `7f8d951` | `7f8d951` | ✅ |
+| `refs/tags/v0.129.0` / `^{}` | `26dcc37` / `a7c5489` | 同 | ✅ |
+| `refs/tags/v0.129.1` / `^{}` | `d6e8343` / `7f8d951` | 同 | ✅ |
+| tag 数（去掉 `^{}` 行） | **136** | **136** | ✅ 差 0 |
+
+> 📌 推送走 **SSH**（remote = `git@github.com:surui1981/gold-etf-analyzer.git`）⇒ 无需 token。
+> 判据是**远端回读**（`git ls-remote`），不是 `git push | tail` 的退出码（恒 0）。
+> ⚠ 两个 tag **各指向自己的发版 commit**（`v0.129.0` → `a7c5489`，`v0.129.1` → `7f8d951`），
+> 其后是纯文档 commit —— 与既有 tag 的指向约定一致。
+
 ### 本轮：V0.129.1（2026-12-16 发版 · 生产库收敛）
 
 | 项 | 状态 |
