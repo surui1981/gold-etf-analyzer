@@ -58,7 +58,7 @@ docs/
 │
 ├── releases/
 │   ├── index.md                 能力 × 版本对照表（哪个能力哪个版本加的）
-│   └── milestones/              13 份里程碑文档（M0–M12，V0.11 → 当前，演进脉络）
+│   └── milestones/              15 份里程碑文档（M0–M14，V0.11 → 当前，演进脉络）
 │
 ├── parameter-evaluation/        参数调优的专项报告（逐份带日期与 commit）
 └── reports/                     决策链存档（历史评估汇总 + 时点快照）

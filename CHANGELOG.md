@@ -4,6 +4,44 @@
 >
 > 详细 release notes 见 [docs/releases/](docs/releases/) 系列
 
+## [V0.129.0] · 2026-12-15
+
+`工程化 P0 止血：users 表收敛 + /auth/me 500 修复 + schema 漂移门禁` — fix
+
+> 起因：V0.128.8 的实跑审计查出**生产三个端点在 500**，且**当时没有任何门禁报红**。
+> 本版是 [engineering-plan.md](docs/engineering-plan.md) §二 P0 的四个步骤（§七 交付顺序 1–4）。
+
+- 🔴 **根因：`users` 表有三种形状，而三处的 `alembic_version` 都写着 head ⇒ 版本号在骗人**
+  | 来源 | 列 |
+  |---|---|
+  | 迁移链建的 | `email` + `role` ✅ 与 ORM 一致 |
+  | 开发 SQLite / 生产 MySQL | `username`，**无 `role`** ❌ |
+  V0.75.0 的 `d5f81a3c9b47` 用裸 `op.create_table("users")`、**无守卫**
+  ⇒ 在已有该表的库上必炸 `table users already exists`（实测复现），版本号却越过了它。
+- 🐛 **修 `/auth/me` 500（与 schema 无关的独立缺陷）**
+  `require_user` 的 `load_only` **漏了 `created_at`/`updated_at`/`last_login_at`**
+  ⇒ 这三列是 deferred ⇒ `UserOut.model_validate` 读它们时 session 已关闭
+  ⇒ `DetachedInstanceError` ⇒ **即使 schema 完全正确也炸**（已在正确 schema 的库上复现）
+- ✨ **新迁移 `u3v4w5x6y7z_converge_users_shape`**：把 legacy 形状收敛到 ORM 形状
+  （email 从 username 取值 / role 给 owner / 丢弃 username 与 is_default —— 全仓代码与前端都不读）
+  ⚠ 必须用 `batch_alter_table(recreate="always")`：SQLite 直接 `DROP COLUMN` 会失败
+  （唯一约束建了自动索引），实测报 `error in table users after drop column: no such column: username`
+- 🔧 **给 `d5f81a3c9b47` 的 `users`/`sessions` 建表加存在性守卫**
+  ⚠ 守卫只包住各自那一张表（否则 sessions 被一起跳过 ⇒ `no such table: sessions`）
+  ⚠ 存在性要在建表**之前**判断并记住（否则新建库的 `ix_users_email` 被跳过）
+- ✨ **新门禁 `scripts/check_schema_drift.py`：ORM ↔ 真实库逐列对账**
+  补的是三处「只会说绿」的洞：① 测试库用 `create_all` ⇒ 永远等于 ORM
+  ② CI 不跑迁移链 ③ `_verify_mysql_schema()` 只比表名
+  ⚠ CI 模式**必须复现完整启动路径**（alembic + `ensure_sqlite_columns`）——
+  只跑 alembic 会误报 `positions.deleted_at`（那列是运行时补的）
+  ⚠ 可空性**只报危险方向**（ORM 可空 + 库 NOT NULL 无默认 ⇒ INSERT 炸）；不分方向每张表都误报
+  ⚠ MySQL 的 `BOOLEAN` 是 `tinyint(1)` 的别名 ⇒ 必须读 `column_type` 而非 `data_type`
+  ⇒ 反向验证：收敛前的库报 3 处（缺 role / 多 username / 多 is_default），生产 MySQL 同样报这 3 处、无一条假红
+- ✨ **补上 `_bootstrap_default_user()`** —— 它此前**只存在于注释里**（代码里从来没有）
+  单用户模式下 `require_user` 回退去读 `users` 表 id=1 那行 ⇒ 那一行必须存在
+  ⇒ 缺它 ⇒ `/ask`、`/auth/me`、收藏等端点在单用户部署下**直接 401**
+  ⚠ 按**实际存在的列**拼 INSERT（生产 MySQL 在 V0.129.1 的 ALTER 前还没有 `role` 列）
+
 ## [V0.128.8] · 2026-12-10
 
 `文档批次：部署 runbook 按实际生产重排 + 工程化现状审计与改进计划` — docs

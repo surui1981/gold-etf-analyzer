@@ -1,6 +1,6 @@
 # 应用版本状态（单一真源）
 
-> **基线：V0.128.8** ｜ **最近更新**：2026-12-10 ｜ **状态**：代码一致，**服务待重启**（运行中 = `0.128.7`）**
+> **基线：V0.129.0** ｜ **最近更新**：2026-12-16 ｜ **状态**：代码一致，**服务待重启**（运行中 = `0.128.7`）**
 >
 > 这份文档回答一个问题：**「这个应用现在到底是哪个版本？」**
 > 答案散落在 6 个地方（4 处代码版本号 + CHANGELOG + git tag + release notes），
@@ -9,11 +9,14 @@
 
 ## 一句话结论
 
-**当前版本 = 0.128.8**，代码里 4 处版本号完全一致（`__init__.py` / `pyproject.toml` / `uv.lock` / `static/sw.js`），
-但**运行中的 8888 服务仍报 `0.128.7`** ⇒ 本版是**纯文档批次**（只改 `docs/` 与 `scripts/`，
-未动 `src/` 业务代码、未动 `static/` 资源）⇒ **服务无需重启**（重启也不会改变任何行为）。
+**当前版本 = 0.129.0**，代码里 4 处版本号完全一致（`__init__.py` / `pyproject.toml` / `uv.lock` / `static/sw.js`），
+但**运行中的 8888 服务仍报 `0.128.7`** ⇒ **服务待重启**。
+⚠ 本版**改了 `src/` 与 `migrations/`**（不是纯文档）⇒ 重启后会真正生效：
+`require_user` 的 `load_only` 补三列 ⇒ **`GET /api/v1/auth/me` 不再 500**。
+但**生产 MySQL 的 `users` 表还没收敛** ⇒ `/admin/users` 与 `/auth/register` **仍会 500**
+（那是 V0.129.1 的定向 ALTER）。
 **V0.117.0 是「规划中」，一行代码都还没写**（它是改进方向记录，不是交付）。
-**V0.129.0 起是工程化批次**，路线见 [engineering-plan.md](engineering-plan.md) §八。
+工程化路线见 [engineering-plan.md](engineering-plan.md) §八。
 
 ---
 
@@ -21,23 +24,28 @@
 
 | 位置 | 文件 | 值 | 谁读它 |
 |---|---|---|---|
-| 运行时真源 | [src/app/__init__.py](../src/app/__init__.py) `__version__` | `0.128.8` | FastAPI `version=` → `/openapi.json` 的 `info.version` |
-| 包元数据 | [pyproject.toml](../pyproject.toml) `[project].version` | `0.128.8` | `pip` / `uv` 装包 |
-| 锁文件 | [uv.lock](../uv.lock) `package.gold-etf-analyzer` | `0.128.8` | `uv sync --frozen`（CI） |
-| PWA 缓存 | [static/sw.js](../static/sw.js) `const VERSION` | `v0.128.8` | Service Worker 缓存名 `gold-shell-*` / `gold-runtime-*` |
+| 运行时真源 | [src/app/__init__.py](../src/app/__init__.py) `__version__` | `0.129.0` | FastAPI `version=` → `/openapi.json` 的 `info.version` |
+| 包元数据 | [pyproject.toml](../pyproject.toml) `[project].version` | `0.129.0` | `pip` / `uv` 装包 |
+| 锁文件 | [uv.lock](../uv.lock) `package.gold-etf-analyzer` | `0.129.0` | `uv sync --frozen`（CI） |
+| PWA 缓存 | [static/sw.js](../static/sw.js) `const VERSION` | `v0.129.0` | Service Worker 缓存名 `gold-shell-*` / `gold-runtime-*` |
 
 **运行中验证**（主入口 `192.168.0.204:8888`）：
 
 ```
-GET /openapi.json  →  info.version = 0.128.7   ← ⚠ 服务未重启（纯文档批次，见下）
+GET /openapi.json  →  info.version = 0.128.7   ← ⚠ 服务未重启（本版改了 src/，见下）
 GET /              →  307 → /static/trend.html → 200
 ```
 
-> ⚠ **本版是纯文档批次 ⇒ 服务**未**重启、运行中仍报 `0.128.7`**：
-> 只改了 `docs/` 与 `scripts/`（`src/app/__init__.py` 的 `__version__` 是**唯一**动的 `src/` 文件，
-> 它只影响 `/openapi.json` 的 `info.version` 字段，**不改任何运行时行为**）。
-> ⇒ 要让 `/openapi.json` 也报 `0.128.8`，`sudo systemctl restart gold-etf-analyzer.service` 即可；
-> **不重启也无任何功能影响**（本版没有一行业务代码变化）。
+> ⚠ **本版**改了 `src/` 与 `migrations/`**（不是纯文档）⇒ 服务**待重启**。
+> 重启后会真正生效的有：
+> - **`GET /api/v1/auth/me` 不再 500**（`require_user` 的 `load_only` 补了三列）
+> - 开发 SQLite 的 `users` 表被新迁移**自动收敛**（legacy → ORM 形状）
+> - `_bootstrap_default_user()` 保证 id=1 那行存在（此前无任何代码创建它）
+>
+> ⚠ **但生产 MySQL 的 `users` 表还没收敛** ⇒ `/api/v1/admin/users` 与
+> `POST /api/v1/auth/register` **仍会 500** ⇒ 那是 **V0.129.1** 的定向 ALTER
+> （MySQL 分支禁跑 Alembic ⇒ 只能手工 ALTER）。
+> ⇒ **重启服务不会让这两个端点恢复**，别误判。
 
 > ✅ **服务已用 systemd 重启**（`gold-etf-analyzer.service`，2026-11-07 10:06 首次拉起、
 > 2026-12-06 重启加载 V0.128.7）。这台机器上 8888 本来就是 systemd 托管的，
@@ -288,6 +296,22 @@ CI 的 `uv sync --frozen` 查 `pyproject.toml` ↔ `uv.lock`），
 > 且间歇性发生）⇒ 3 个宏观自动源同时不可用 ⇒ 全部退回 2026-08-28 的常量，
 > 而 `daily_macro_factors` 里明明存着前几轮抓到的真值。
 > 详见 [releases/milestones/m5-four-faces-and-ai-usability-v0.116-v0.120.md](releases/milestones/m5-four-faces-and-ai-usability-v0.116-v0.120.md)。
+
+### 本轮：V0.129.0（2026-12-15 发版 · 工程化 P0 止血）
+
+| 项 | 状态 |
+|---|---|
+| 内容 | ✅ **工程化 P0 止血**（[engineering-plan.md](engineering-plan.md) §二 P0 的 4 步）—— 修 V0.128.8 审计查出的线上缺陷，并加门禁让**同类缺陷下次必被拦住** |
+| 🔴 **根因** | `users` 表有**三种形状**（迁移链建的 `email`+`role` / 开发 SQLite 与生产 MySQL 的 `username`+**无 `role`**），而三处的 `alembic_version` 都写着 head ⇒ **版本号在骗人**（V0.75.0 的 `op.create_table("users")` **无守卫** ⇒ 在已有该表的库上必炸 `table users already exists`，实测复现） |
+| 🐛 **两个独立缺陷** | ① schema 缺 `role` 列 ⇒ `SELECT` 报 1054 ② **`require_user` 的 `load_only` 漏了 `created_at`/`updated_at`/`last_login_at`** ⇒ deferred 加载 ⇒ session 关闭后读 ⇒ `DetachedInstanceError` ⇒ **即使 schema 完全正确也 500**（已在正确 schema 的库上实测复现）⇒ 只修 schema **不够** |
+| ✨ **新迁移 `u3v4w5x6y7z`** | 收敛 legacy → ORM（email 从 username 取值 / role=owner / 丢弃 username 与 is_default —— 全仓不读）；⚠ 必须 `batch_alter_table(recreate="always")`（SQLite 直接 DROP COLUMN 会失败）；幂等 + 新建库路径 no-op |
+| 🔧 **建表守卫** | `d5f81a3c9b47` 的 `users`/`sessions` 加存在性守卫。⚠ 守卫只包住各自那一张表（否则 sessions 被跳过 ⇒ `no such table: sessions`）；⚠ 存在性要在建表**之前**判断并记住（否则新建库的 `ix_users_email` 被跳过） |
+| ✨ **新门禁 `check_schema_drift.py`** | **ORM ↔ 真实库逐列对账**（列集合/类型家族/唯一性/可空性），补上三处「只会说绿」的洞：① 测试库 `create_all` ⇒ 永远等于 ORM ② CI 不跑迁移链 ③ `_verify_mysql_schema()` 只比表名。⚠ CI 模式**必须复现完整启动路径**（alembic + `ensure_sqlite_columns`，否则误报 `positions.deleted_at`）；⚠ 可空性**只报危险方向**；⚠ MySQL 的 `BOOLEAN` 是 `tinyint(1)` 别名（必须读 `column_type`） |
+| ✨ **`_bootstrap_default_user()`** | 它此前**只存在于注释里**（代码里从来没有）⇒ 单用户模式下 `/ask`、`/auth/me`、收藏等端点**直接 401**。⇒ 补上（幂等 / 两种形状都兼容 / 按方言读列 / 失败不阻断启动） |
+| 门禁 | ✅ 新增 `check_schema_drift.py`（CI 已接入）+ **34 个新测试**（迁移 10 + 门禁 21 + 引导 3），**反向验证逐条做过**（临时回退修复 ⇒ 各自变红） |
+| 迁移 | ⚠ **1 个新 revision**（`u3v4w5x6y7z`，SQLite）· **零生产库写入**（生产 MySQL 的收敛是定向 ALTER ⇒ 独立发 **V0.129.1**） |
+| `__version__` | ✅ 已 bump 到 `0.129.0`（4 处同步；`uv.lock` 由 `uv lock --offline` 生成，**非手改**） |
+| 服务 | ⚠ **待重启** —— 重启后 `/auth/me` 恢复；但 **`/admin/users` 与 `/auth/register` 仍 500**（生产 MySQL 未收敛 ⇒ V0.129.1） |
 
 ### 本轮：V0.128.8（2026-12-10 发版 · 文档批次：部署 runbook 重排 + 工程化审计与计划）
 

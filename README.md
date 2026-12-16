@@ -10,13 +10,13 @@
 <!-- facts:begin -->
 | 项 | 值 | 说明 |
 |---|---|---|
-| 当前版本 | **V0.128.8** | 发版节点见 [CHANGELOG.md](CHANGELOG.md)；当前状态见 [docs/version-status.md](docs/version-status.md) |
+| 当前版本 | **V0.129.0** | 发版节点见 [CHANGELOG.md](CHANGELOG.md)；当前状态见 [docs/version-status.md](docs/version-status.md) |
 | 静态页 | **23** | 含 1 个 `admin/users.html` 子页 |
 | 顶栏场景 | **8** | 首页 / 今日要闻 / 决策 / 持仓 / 情报 / 报告存档 / 配置 / AI 智能分析 |
 | 顶栏子页 | **15** | 挂在场景下的二级入口（命令面板 ⌘K / Ctrl+K 可直达） |
 | 脚本门禁 | **17** | `scripts/check_*`，CI 跑其中 8 道（其余手动） |
-| 里程碑 | **14** | `docs/releases/milestones/`，演进脉络 |
-| 测试用例 | **2348** | CI 口径（按文件名排除 2 个联网 fetcher 文件） |
+| 里程碑 | **15** | `docs/releases/milestones/`，演进脉络 |
+| 测试用例 | **2351** | CI 口径（按文件名排除 2 个联网 fetcher 文件） |
 | i18n key | **1630/1516/1631** | 简体中文 / 繁體中文 / English 三语字典条目数 |
 <!-- facts:end -->
 
