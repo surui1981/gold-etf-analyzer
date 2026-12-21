@@ -93,7 +93,7 @@ async def _migrate_db() -> None:
     MySQL 的 schema 是由 ``scripts/migrate_sqlite_to_mysql.py`` 建的：
     它镜像**生产 SQLite 的 sqlite_master**（不是 ORM 元数据），并把
     ``alembic_version`` 写成与 SQLite 一样的 head。
-    ⇒ 那 32 个 Alembic 迁移是按「**从零建库**」写的，在**已有表**的库上跑会
+    ⇒ 那些 Alembic 迁移是按「**从零建库**」写的，在**已有表**的库上跑会
     「table already exists」直接报错；更糟的是**中途失败会留下半迁移的 schema**
     （前面几条已 apply、后面几条没 apply），而 Alembic 的版本号已经推进 ⇒
     再也跑不回来。

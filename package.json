@@ -1,0 +1,12 @@
+{
+  "name": "gold-etf-analyzer-gates",
+  "version": "0.0.0",
+  "private": true,
+  "description": "浏览器门禁的构建期依赖（仅 puppeteer-core）—— 本项目前端零构建，无打包器 / 无 TS / 无 eslint",
+  "scripts": {
+    "gates": "bash scripts/ci_browser_gates.sh"
+  },
+  "devDependencies": {
+    "puppeteer-core": "25.13.0"
+  }
+}

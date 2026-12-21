@@ -8,10 +8,34 @@
 //   4) chip 渲染了真实健康摘要（live/total 数字 + 颜色 class）
 //   5) 非 health 页 chip 点击 → 跳 /data-health（FastAPI 重定向到 /static/data-health.html）
 import puppeteer from "puppeteer-core";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, existsSync } from "node:fs";
 
-const BASE = "http://127.0.0.1:8888";
-const CHROME = "/home/surui/.cache/puppeteer/chrome/linux-153.0.8010.36/chrome-linux64/chrome";
+// 入口地址：环境变量优先（CI 的 ci_browser_gates.sh 用它指向随机端口），
+// 默认仍是本机的 8888 —— 与 _verify_* 家族的写法一致。
+const BASE = process.env.BASE_URL || "http://127.0.0.1:8888";
+// Chrome 路径：**优先读环境变量** CHROME_PATH，其次按常见位置探测。
+// ⚠ 原来写死 /home/surui/... ⇒ 在 CI（ubuntu-latest）上必然找不到。
+// ⚠ 找不到就**明确报错退出**（而不是静默跳过）——
+//    「崩的门禁不是门禁」：门禁悄悄不跑，比门禁红更坏。
+const CHROME = (() => {
+  const candidates = [
+    process.env.CHROME_PATH,
+    "/home/surui/.cache/puppeteer/chrome/linux-153.0.8010.36/chrome-linux64/chrome",
+    "/usr/bin/google-chrome",
+    "/usr/bin/google-chrome-stable",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+  ].filter(Boolean);
+  for (const c of candidates) {
+    if (existsSync(c)) return c;
+  }
+  console.error(
+    "[FAIL] 找不到 Chrome。\n" +
+    "  试过的位置：\n    " + candidates.join("\n    ") + "\n" +
+    "  修法：装 Chrome，或用 CHROME_PATH 环境变量指定可执行文件路径。"
+  );
+  process.exit(1);
+})();
 
 const PAGES = [
   { name: "trend",        url: "/static/trend.html",        mode: "chip" },
@@ -44,15 +68,67 @@ const browser = await puppeteer.launch({
 let pass = 0, fail = 0;
 const fails = [];
 
+// ⚠ 桩掉 /api/v1/market/health —— **确定**的输入。
+//
+// 为什么必须桩：health-summary.js 的 chip 渲染分支是
+//   `s.total === 0` ⇒ 渲染「数据加载中…」（而不是 live/total）。
+// 而 `sources` 来自 `repo.source_status()`（**进程级**状态）⇒
+// 在**没有外网**的 CI 里没有任何一次取数成功 ⇒ sources 恒为 {} ⇒
+// total 恒为 0 ⇒ chip 永远停在「加载中」⇒ 断言 `\d+/\d+` 必红。
+// ⇒ 桩一份固定载荷 ⇒ 断言跑在**确定的**输入上（比依赖真实数据源更稳）。
+const HEALTH_STUB = {
+  sources: {
+    ny_gold: "live",
+    etf: "live",
+    sge: "live",
+    silver_etf: "mock",
+    cbot: "stale",
+  },
+  note: "stubbed by check_v085.mjs",
+};
+
+async function stubHealth(page) {
+  await page.setRequestInterception(true);
+  page.on("request", (req) => {
+    if (req.url().includes("/api/v1/market/health")) {
+      req.respond({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(HEALTH_STUB),
+      });
+    } else {
+      req.continue();
+    }
+  });
+}
+
 async function checkOne(pageCfg, lang) {
   const page = await browser.newPage();
+  await page.setCacheEnabled(false);
+  await stubHealth(page);
   // 必须在文档加载前 setItem，i18n.js init() 读 localStorage
   await page.evaluateOnNewDocument((l) => { try { localStorage.setItem("pm_lang", l); } catch(e){} }, lang);
   const url = `${BASE}${pageCfg.url}`;
   try {
     await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 });
-    // 等待 i18n + health-summary.js + warning.js 都跑完
-    await new Promise(r => setTimeout(r, 2000));
+    // ⚠ **轮询**而不是固定 sleep —— 固定 2000ms 在**冷启动**的服务上不够：
+    //   i18n 还没 apply（bodyLang=null）⇒ 断言会误判"翻译缺失"。
+    //   ⇒ 轮询到「i18n 已应用 且 chip 已渲染」为止，最多 15s。
+    await page.waitForFunction(
+      () => {
+        const chip = document.getElementById("healthSummary");
+        if (!chip) return false;
+        // ⚠ i18n.js 写在 **document.body** 上（static/i18n.js:119/254），
+        //    不是 documentElement ⇒ 查错元素会让条件**永远不成立**
+        //    ⇒ 每次迭代都白等 15 秒 ⇒ 51 次迭代 = 765 秒 ⇒ 必然超时。
+        const lang = document.body.getAttribute("data-lang");
+        const txt = (chip.textContent || "").trim();
+        // ⚠ 「加载中」有**三种**写法：加载中 / 加載中 / Loading
+        //    ⇒ 只认简中会让 zh-TW 提前返回（假红）。
+        return !!lang && txt.length > 0 && !/加载中|加載中|Loading/.test(txt);
+      },
+      { timeout: 15000, polling: 200 }
+    ).catch(() => { /* 落到下面的断言里报错，不静默 */ });
 
     const result = await page.evaluate((expectedMode) => {
       const out = { ok: true, errors: [], bodyLang: document.body.getAttribute("data-lang") };
@@ -146,9 +222,25 @@ async function checkOne(pageCfg, lang) {
     // 5) 交互测试（仅 chip 模式）：点击不展开 statusPanel，跳转
     if (pageCfg.mode === "chip" && result.errors.length === 0) {
       const interactPage = await browser.newPage();
+      await interactPage.setCacheEnabled(false);
+      await stubHealth(interactPage);
       await interactPage.evaluateOnNewDocument((l) => { try { localStorage.setItem("pm_lang", l); } catch(e){} }, lang);
       await interactPage.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 });
-      await new Promise(r => setTimeout(r, 2000));
+      // ⚠ 同样**轮询**而不是固定 sleep（交互断言要 chip 已渲染才能点）
+      await interactPage
+        .waitForFunction(
+          () => {
+            const chip = document.getElementById("healthSummary");
+            if (!chip) return false;
+            const txt = (chip.textContent || "").trim();
+            // ⚠ 同上：「加载中」有三种写法（简中 / 繁中 / 英文）
+            return !!txt && !/加载中|加載中|Loading/.test(txt);
+          },
+          { timeout: 15000, polling: 200 }
+        )
+        .catch(() => {
+          // 不抛 —— 让下面的断言去报错
+        });
 
       // 移除 tour 元素干扰
       await interactPage.evaluate(() => {

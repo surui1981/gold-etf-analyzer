@@ -4,6 +4,66 @@
 >
 > 详细 release notes 见 [docs/releases/](docs/releases/) 系列
 
+## [V0.130.0] · 2026-12-18
+
+`工程化 P1 门禁可信：7 道「只存在不跑」的门禁全部接进 CI` — ci
+
+> 起因：V0.128.8 实跑审计查到的缺口 —— **16 道门禁里 CI 只跑 9 道**，
+> 剩下 7 道**只存在于仓库、CI 从不执行**（坏门禁比没门禁更坏，**只存在不跑**的门禁
+> 连坏都发现不了 —— 它给了一种「我们有 16 道门禁」的错觉）。
+
+- ✨ **7 道手动门禁全部接进 CI** ⇒ **17/17 全在 CI 里跑**
+  | 门禁 | 接法 | 踩的坑 |
+  |---|---|---|
+  | `check_freshness_consistency.py` | 直接跑（纯静态） | 无 |
+  | `check_nav_context.mjs` | 独立 step（此前只被 `check_static_js.py` 当**非阻塞**冒烟跑 ⇒ 真门禁必须能红） | 无 |
+  | `check_routes.py` | 独立 step + **临时库** | ⚠ 它起**真实** in-process uvicorn ⇒ 走 lifespan ⇒ **会跑 alembic ⇒ 会改库** ⇒ 必须 `DATABASE_URL` 指临时文件 |
+  | `check_v084` / `check_v084_interactive` / `check_v085` / `check_v086` | 经 `scripts/ci_browser_gates.sh`（临时库起服务、跑完清理） | ⚠ 缺 `setCacheEnabled(false)` + Chrome 路径写死 |
+- 🐛 **4 道浏览器门禁补 `setCacheEnabled(false)`**
+  ⇒ 正是 [roadmap.md §5.1](docs/roadmap.md) 记录的「主文档命中磁盘缓存 ⇒ Chrome 不发
+  `Page.lifecycleEvent` ⇒ `page.goto` 无限期挂死」形态（实测：缓存开 6 次导航挂 4 次，
+  缓存关 8 次全过）⇒ `check_v085` 是 goto 最多的一个（9 页 × 3 语 = 27 次）
+- 🔧 **Chrome 路径不再写死**：`CHROME_PATH` 环境变量优先 + 常见位置回退
+  （`/usr/bin/google-chrome` 等），**找不到就明确报错退出** ——
+  ⚠ 门禁悄悄不跑，比门禁红更坏
+- ✨ **`check_readme_facts.py` 新增「CI 跑门禁」事实项**
+  ⇒ README 的「CI 跑其中 N 道」此前**没有任何门禁校** ⇒ 长期腐化（实测写 7、实际 9）
+  ⇒ 口径 = ①`ci.yml` 直接调的 ②经 pytest 包的 ③经 shell 包的三类**并集**
+- ✨ **新增 `PM_TEST_SCHEMA=migrations` 测试模式** + CI 的 **`schema-migration`** job
+  ⇒ 默认用 `create_all` 建测试库 ⇒ **永远等于 ORM** ⇒ 真实 schema 漂移**结构上测不出来**
+  （V0.129.0 的生产事故正是这样活到线上的）
+  ⇒ 新模式按**生产启动路径**建库（`alembic upgrade head` **+** `ensure_sqlite_columns`），
+  每个用例**只清数据、不重建表** ⇒ 跑在与生产同源的 schema 上
+- 🔧 **迁移个数不再写死**（5 处「32 个」→「那些迁移」）
+  ⚠ V0.129.0 加了第 32 个迁移、**恰好又对上了** —— 纯属巧合 ⇒ 写死的数字每次加迁移都会腐化
+- 📄 新建 **M15 里程碑文档**（`docs/releases/milestones/m15-engineering-p1-v0.130.md`）
+- 🐛 **接浏览器门禁进 CI 时实测抓出的 4 个坑**（都已修）
+  ① 4 道门禁**缺 `setCacheEnabled(false)`** ② **Chrome 路径写死** ⇒ CI 上必然找不到
+  （改成 `CHROME_PATH` 优先 + 常见位置回退 + **找不到就明确报错退出**）
+  ③ **固定 sleep**（2s/1.5s/4s）在冷启动服务上不够 ⇒ i18n 还没 apply ⇒ 断言误报「翻译缺失」
+  ⇒ 改成**轮询** `document.body[data-lang]`
+  ④ **health chip 在「没有数据源」时渲染「数据加载中…」**（`sources` 恒为 `{}` ⇒ total=0）
+  ⇒ 断言 `\d+/\d+` 必红 ⇒ 改成**桩掉** `/api/v1/market/health`（固定载荷）
+  ⑤ 顺带：4 道门禁的 `BASE` 也**写死** `127.0.0.1:8888` ⇒ 改了端口仍在打本机的生产服务
+  ⇒ 改成 `process.env.BASE_URL`（与 `_verify_*` 家族一致）
+- 🐛⚠️ **服务端「同步阻塞」网络调用 ⇒ CI 上页面加载直接超时**（接浏览器门禁进 CI 时实测抓出）
+  本仓服务端有**同步阻塞**的网络调用（`urllib.request.urlopen` / akshare）却跑在 **async 端点**里
+  ⇒ 在**没有外网**的环境里会**阻塞事件循环直到超时** ⇒ 实测
+  `/api/v1/market/gold/trend` 挂 **40 秒+** ⇒ 页面加载被拖死 ⇒ puppeteer 报
+  **`Navigation timeout of 30000 ms exceeded`** ⇒ **门禁在 CI 上必红**（而代码没问题）
+  ⇒ **死代理**修法：把外网请求导向一个「立刻拒绝」的本地端口
+  （`HTTP_PROXY=http://127.0.0.1:1` + `NO_PROXY=127.0.0.1,localhost`）
+  ⇒ 实测同一个端点 **40s+ → 0.05s**
+  ⚠ 这条**暴露了一个更深的问题**：同步 I/O 跑在 async 端点里，在**任何**网络不稳的环境下
+  都会拖垮整个服务 ⇒ 改成 httpx 异步是**独立的架构改造**，留待后续
+- ✅ **CI 条件下的浏览器门禁实测全绿**（隔离实例 + 死代理 + mock provider）：
+  `check_v084` **27 passed** · `check_v084_interactive` **通过** ·
+  `check_v085` **51 passed** · `check_v086` **36 passed** ⇒ **4/4 通过**
+- 🔧 **开发 SQLite 也收敛了**：`data/gold_etf.db` 的 `users` 此前还是 legacy 形状
+  ⇒ 跑迁移链后收敛 ⇒ **drift 门禁对开发库也全绿**（改前已备份）
+
+**零业务代码改动** —— 改的是门禁与流水线，不碰 `src/app` 的业务逻辑。
+
 ## [V0.129.1] · 2026-12-16
 
 `生产库收敛：MySQL 的 users 表定向 ALTER + 注册端点关闭` — fix

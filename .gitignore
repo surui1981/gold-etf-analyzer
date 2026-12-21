@@ -17,6 +17,11 @@ dist/
 # Node（puppeteer-core 依赖）
 node_modules
 node_modules/
+# ⚠ V0.130.0：浏览器门禁的 Node 依赖（package.json 只声明 puppeteer-core）。
+#    本仓库**前端零构建** ⇒ 没有前端 lock 文件的惯例；
+#    puppeteer-core 的版本在 package.json 里**钉死**（非 ^ 范围）⇒ 够用。
+#    npm install 生成的 package-lock.json 不入库（避免 CI 每次跑完仓库变脏）。
+package-lock.json
 
 # 运行时数据
 data/

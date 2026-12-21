@@ -72,6 +72,7 @@ class Facts:
         self.gates = len(list((ROOT / "scripts").glob("check_*.py"))) + len(
             list((ROOT / "scripts").glob("check_*.mjs"))
         )
+        self.gates_in_ci = self._count_ci_gates()
         self.milestones = len(list((ROOT / "docs" / "releases" / "milestones").glob("m*.md")))
         self.i18n = {
             lang: self._count(r"^\s+\"[a-z0-9._-]+\":", ROOT / "static" / "i18n" / f"{lang}.js")
@@ -80,6 +81,37 @@ class Facts:
         self.tests_ci = self._collect_tests()
 
     # ── 取值 ──
+
+    @staticmethod
+    def _count_ci_gates() -> int:
+        """**CI 里真正跑了几道门禁**。
+
+        ⚠ V0.130.0 起纳入 facts 门禁 —— 此前 README 写「CI 跑其中 7 道」而
+        实际是 9 道，**没有任何门禁校这句话** ⇒ 它能长期腐化。
+        （同类教训：memory「写死的页面数字会腐化」）
+
+        口径：从 ``.github/workflows/ci.yml`` 里数出**真正会被执行**的门禁 ——
+        ① ``run:`` 步骤里直接调 ``scripts/check_*`` 的；
+        ② 经 pytest 包进去的（``check_cluster_render.mjs``）；
+        ③ 经 shell 脚本包进去的（``scripts/ci_browser_gates.sh`` 里的 4 道）。
+        ⇒ 这三类的**并集**才是「CI 跑了几道」。
+        """
+        ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        # ① run: 步骤里直接调 scripts/check_*.py|mjs
+        direct = set(re.findall(r"scripts/(check_[a-z0-9_]+\.(?:py|mjs))", ci))
+        # ② 经 pytest 包进去的（tests/ 下引用了脚本名）
+        via_pytest: set[str] = set()
+        for test_file in (ROOT / "tests").rglob("*.py"):
+            text = test_file.read_text(encoding="utf-8")
+            for name in re.findall(r"(?<![a-z0-9_])(check_[a-z0-9_]+\.(?:py|mjs))", text):
+                via_pytest.add(name)
+        # ③ 经 shell 脚本包进去的（脚本里列出 gate 名）
+        via_shell: set[str] = set()
+        for sh in (ROOT / "scripts").glob("*.sh"):
+            text = sh.read_text(encoding="utf-8")
+            for name in re.findall(r"(?<![a-z0-9_])(check_[a-z0-9_]+\.(?:py|mjs))", text):
+                via_shell.add(name)
+        return len(direct | via_pytest | via_shell)
 
     @staticmethod
     def _version() -> str:
@@ -135,6 +167,7 @@ LABELS: dict[str, tuple[str, str]] = {
     "顶栏场景": ("scenes", "{scenes}"),
     "顶栏子页": ("subpages", "{subpages}"),
     "脚本门禁": ("gates", "{gates}"),
+    "CI 跑门禁": ("gates_in_ci", "{gates_in_ci}"),
     "里程碑": ("milestones", "{milestones}"),
     "测试用例": ("tests_ci", "{tests_ci}"),
     "i18n key": ("i18n", "{i18n_zh}/{i18n_tw}/{i18n_en}"),
@@ -149,6 +182,20 @@ def fmt(facts: Facts, kind: str) -> str:
     return str(getattr(facts, kind))
 
 
+def _display_path(doc: Path) -> str:
+    """文档的显示路径（相对仓库根）。
+
+    ⚠ ``Path.relative_to`` 在文档**不在仓库根下**时会抛 ``ValueError``
+    ⇒ 门禁会**崩掉**而不是报出真实问题。
+    ⇒ 这里容错：不在根下就显示绝对路径。
+    （实测：单测用 tmp_path 造假文档时崩在这行。）
+    """
+    try:
+        return str(doc.relative_to(ROOT))
+    except ValueError:
+        return str(doc)
+
+
 def main() -> int:
     facts = Facts()
     print("事实真值：")
@@ -156,6 +203,7 @@ def main() -> int:
     print(f"  静态页        = {facts.static_pages}")
     print(f"  顶栏场景/子页 = {facts.scenes} / {facts.subpages}")
     print(f"  脚本门禁      = {facts.gates}")
+    print(f"  CI 跑门禁     = {facts.gates_in_ci}")
     print(f"  里程碑        = {facts.milestones}")
     print(f"  测试用例(CI)  = {facts.tests_ci}")
     print(f"  i18n key      = {facts.i18n['zh-CN']}/{facts.i18n['zh-TW']}/{facts.i18n['en-US']}\n")
@@ -169,7 +217,7 @@ def main() -> int:
         if FACT_BEGIN not in text:
             continue
         if FACT_END not in text:
-            errors.append(f"{doc.relative_to(ROOT)}: 有 {FACT_BEGIN} 但没有 {FACT_END}")
+            errors.append(f"{_display_path(doc)}: 有 {FACT_BEGIN} 但没有 {FACT_END}")
             continue
         block = text.split(FACT_BEGIN, 1)[1].split(FACT_END, 1)[0]
         for line in block.splitlines():
@@ -185,7 +233,7 @@ def main() -> int:
                 continue
             if label not in LABELS:
                 errors.append(
-                    f"{doc.relative_to(ROOT)}: 事实区里的标签「{label}」不在门禁已知清单里"
+                    f"{_display_path(doc)}: 事实区里的标签「{label}」不在门禁已知清单里"
                     f"（已知：{', '.join(LABELS)}）"
                 )
                 continue
@@ -194,7 +242,7 @@ def main() -> int:
             checked += 1
             if value != expect:
                 errors.append(
-                    f"{doc.relative_to(ROOT)}: 「{label}」写的是「{value}」，实际是「{expect}」"
+                    f"{_display_path(doc)}: 「{label}」写的是「{value}」，实际是「{expect}」"
                 )
 
     print(f"核对了 {checked} 项事实")

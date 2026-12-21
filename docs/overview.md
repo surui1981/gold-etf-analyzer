@@ -70,7 +70,7 @@
 - **3 级降级兜底**：tool_use+tool_result 平铺 → 仅原问题不传历史
 
 ### 2.8 维护线
-- **10 道脚本门禁**（`scripts/`）+ pytest + ruff（清单见 [development.md](development.md)）
+- **17 道脚本门禁**（`scripts/check_*`）+ pytest + ruff —— **全部 17 道都在 CI 里跑**（清单见 [development.md](development.md)）
 - **HTTP 路由门禁**：**19 条页面 alias + 4 条特殊端点**双向验证 —— 新增路由未登记即报红（[check_routes.py](../scripts/check_routes.py)）
 - **CI 矩阵收口 3.13 only**（V0.101 Python 3.13 迁移中）
 - **src/ 覆盖率 90%+**（admin 19 + grams 100% + import_central_bank 98%）

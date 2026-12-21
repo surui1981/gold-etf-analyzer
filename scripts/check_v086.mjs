@@ -6,10 +6,34 @@
 //   3) i18n 翻译正确（zh-CN "综合指数拆解" / zh-TW "綜合指數拆解" / en-US "Index Breakdown"）
 //   4) hover .de-action 后弹出 .de-tip tooltip（且文本非空）
 import puppeteer from "puppeteer-core";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, existsSync } from "node:fs";
 
-const BASE = "http://127.0.0.1:8888";
-const CHROME = "/home/surui/.cache/puppeteer/chrome/linux-153.0.8010.36/chrome-linux64/chrome";
+// 入口地址：环境变量优先（CI 的 ci_browser_gates.sh 用它指向随机端口），
+// 默认仍是本机的 8888 —— 与 _verify_* 家族的写法一致。
+const BASE = process.env.BASE_URL || "http://127.0.0.1:8888";
+// Chrome 路径：**优先读环境变量** CHROME_PATH，其次按常见位置探测。
+// ⚠ 原来写死 /home/surui/... ⇒ 在 CI（ubuntu-latest）上必然找不到。
+// ⚠ 找不到就**明确报错退出**（而不是静默跳过）——
+//    「崩的门禁不是门禁」：门禁悄悄不跑，比门禁红更坏。
+const CHROME = (() => {
+  const candidates = [
+    process.env.CHROME_PATH,
+    "/home/surui/.cache/puppeteer/chrome/linux-153.0.8010.36/chrome-linux64/chrome",
+    "/usr/bin/google-chrome",
+    "/usr/bin/google-chrome-stable",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+  ].filter(Boolean);
+  for (const c of candidates) {
+    if (existsSync(c)) return c;
+  }
+  console.error(
+    "[FAIL] 找不到 Chrome。\n" +
+    "  试过的位置：\n    " + candidates.join("\n    ") + "\n" +
+    "  修法：装 Chrome，或用 CHROME_PATH 环境变量指定可执行文件路径。"
+  );
+  process.exit(1);
+})();
 
 const PAGES = [
   { name: "portfolio", url: "/static/portfolio.html" },
@@ -26,6 +50,25 @@ const I18N_EXPECT = {
 
 mkdirSync("/tmp/v086-verify", { recursive: true });
 
+// ⚠ 等待 i18n 应用完成 —— **不要**用固定 sleep。
+// i18n.js 初始化完会把语言写到 `document.body[data-lang]`（static/i18n.js:119/254）
+// ⇒ 那是"已应用"的**确定信号**。
+// ⚠ 固定 sleep 在**冷启动**的服务上不够：i18n 还没 apply ⇒
+//   `data-lang` 为 null ⇒ 断言会误判成"翻译缺失"。
+//   （V0.130.0 实测：CI 式的冷服务上固定 2000ms ⇒ data-lang=null ⇒ 假红）
+const WAIT_I18N_TIMEOUT = 15000;
+
+async function waitForI18n(page) {
+  await page
+    .waitForFunction(() => !!document.body.getAttribute("data-lang"), {
+      timeout: WAIT_I18N_TIMEOUT,
+      polling: 200,
+    })
+    .catch(() => {
+      // 不抛 —— 让下面的断言去报"翻译缺失"，错误信息更具体
+    });
+}
+
 const browser = await puppeteer.launch({
   executablePath: CHROME,
   headless: "new",
@@ -37,13 +80,26 @@ const fails = [];
 
 async function checkOne(pageCfg, lang) {
   const page = await browser.newPage();
+  await page.setCacheEnabled(false);
   await page.evaluateOnNewDocument((l) => { try { localStorage.setItem("pm_lang", l); } catch(e){} }, lang);
   const url = `${BASE}${pageCfg.url}`;
   let result;
   try {
     await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 });
     // 等待 decision API + explainer 渲染完成
-    await new Promise(r => setTimeout(r, 4000));
+    // ⚠ **光等 i18n 不够** —— `.de-action` 徽标是**决策 API 返回后**才渲染的
+    //   ⇒ i18n 已应用但 explainer 还没出现 ⇒ 断言报「missing .de-action」（假红）。
+    //   （实测：portfolio/zh-CN 与 zh-TW 偶发缺，en-US 通过 ⇒ 典型的竞态）
+    await waitForI18n(page);
+    await page
+      .waitForFunction(
+        () =>
+          !!document.querySelector("#decisionArea .de-action, #synthesisCard .de-action"),
+        { timeout: 15000, polling: 200 }
+      )
+      .catch(() => {
+        // 不抛 —— 让下面的断言去报"missing .de-action"，错误信息更具体
+      });
 
     result = await page.evaluate((pageName) => {
       const out = { ok: true, errors: [], bodyLang: document.body.getAttribute("data-lang") };

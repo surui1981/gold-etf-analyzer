@@ -23,7 +23,7 @@
 |---|---|---|
 | 启动时 schema | `main.lifespan` 自动跑 `alembic upgrade head`；失败回退 `create_all`（只建缺失表） | **只读校验**：表齐不齐 + `alembic_version`；**绝不跑 Alembic、绝不 `create_all`** |
 | schema 对不上时 | 回退后照常启动 | **启动失败**并点名缺表（宁可起不来，也不在生产库上"顺手修一下"） |
-| schema 从哪来 | 32 个 Alembic 迁移从零建 | `scripts/migrate_sqlite_to_mysql.py --apply`（镜像**生产 SQLite 的实际结构**，含 42 处与 ORM 元数据的差异） |
+| schema 从哪来 | Alembic 迁移链从零建 | `scripts/migrate_sqlite_to_mysql.py --apply`（镜像**生产 SQLite 的实际结构**，含 42 处与 ORM 元数据的差异） |
 | 备份 | `sqlite3 .backup()` + `PRAGMA integrity_check` | `mysqldump --single-transaction`（不停写的一致性快照） |
 | 备份产物 | `gold_etf-<日期>.db` | `gold_etf-<日期>.sql.gz` |
 | 恢复 | `sqlite3 <db> ".restore <file>"` | `gzip -dc <file> \| mysql …` |
@@ -278,7 +278,7 @@ sudo systemctl restart gold-etf-analyzer
 journalctl -u gold-etf-analyzer -n 50 --no-pager    # 确认启动 + schema 校验结论
 ```
 
-- **MySQL**：启动只做只读校验，**不会**替你改 schema。新版加了表而库里没有 ⇒ **启动失败并点名缺表**（`MySQL 库缺表：[…]`）⇒ 按提示处理，**不要**手动跑 `alembic upgrade`：那 32 个迁移是按"从零建库"写的，在已有表的库上会 `table already exists`；中途失败还会留下半迁移 schema 且版本号已推进，再也跑不回来。
+- **MySQL**：启动只做只读校验，**不会**替你改 schema。新版加了表而库里没有 ⇒ **启动失败并点名缺表**（`MySQL 库缺表：[…]`）⇒ 按提示处理，**不要**手动跑 `alembic upgrade`：那些迁移是按"从零建库"写的，在已有表的库上会 `table already exists`；中途失败还会留下半迁移 schema 且版本号已推进，再也跑不回来。
 - **SQLite**：自动 `alembic upgrade head`，失败回退 `create_all`。
 
 ### 1.10 回滚

@@ -70,7 +70,7 @@ src/app/
 └── utils/               # logger / market_clock / db_migrate（启动幂等补列）
 static/                  # trend.html / portfolio.html / trades.html / weights.html / news.html / central_bank.html / review.html / silver.html / backtest.html / data-health.html / settings.html / offline.html / **price-forecast.html（V0.127.0）** / **login.html（V0.75.0）**
                          #   + account.js / freshness.js / help.js / **price-forecast.js（V0.127.0）** / **auth.js（V0.75.0）** / **synthesis-card.js（V0.75.1）** / **news-score-widget.js（V0.76.0）** / resonance-card.js / responsive.css
-tests/                   # pytest（**2285 用例** / 12 个测试目录，含 fetcher / scheduler / 服务 / API / help / providers / cache / intraday / 业绩分析 / 多账本 / 多时间框架 / 消息面槽位 / 研判复盘 / 共振信号 / 克数持仓 / 白银 / 回测 / i18n / 埋点 / push / 仪表盘布局 / 认证（V0.75.0 起））
+tests/                   # pytest（**2359 用例** / 13 个测试目录，含 fetcher / scheduler / 服务 / API / help / providers / cache / intraday / 业绩分析 / 多账本 / 多时间框架 / 消息面槽位 / 研判复盘 / 共振信号 / 克数持仓 / 白银 / 回测 / i18n / 埋点 / push / 仪表盘布局 / 认证（V0.75.0 起））
 ```
 
 ### 3.3 数据流

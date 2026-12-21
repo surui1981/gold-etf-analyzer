@@ -10,7 +10,7 @@
 
 ## 9. 测试
 
-**2285 个用例**（`pytest --collect-only -q`，**12 个测试目录**含 9 份脚本门禁测试）覆盖：
+**2359 个用例**（`pytest --collect-only -q` 的 CI 口径，**13 个测试目录**含 12 份脚本门禁测试）覆盖：
 
 - **服务层**：宏观评分引擎（权重归一/多空映射/逐因子方向，含 cb_gold 注入中央银行服务）、趋势服务（均线/方向/指数合成/数据不足异常）、消息面（**V0.65.0 每日 3 槽位：自动分配 / 1:2:3 加权 / 用尽拦截 / 覆盖修正 / 撤销重归一**）、快照、决策、设置、央行购金（T12M / Top / 范围筛选）、业绩分析（交易流水回放 / 收益曲线 / 平仓统计 / 空仓与除零边界）、**研判复盘（V0.66.0：命中判定口径 / 交易日对齐 / 待验证 / 补录排除 / 校准分箱 / 标签胜率）**、**共振信号（V0.70.0 P2 #7：4 类信号 / 默认中性 / score_date / 历史回放 / STRONG_UP 命中率 / 样本警告 / 空窗口；V0.75.1 补 target 默认值 etf + 5 种 target 透传）**、**克数持仓（V0.70.0 P2 #8：克数→份数换算 / grams_held 落库 / 加减仓 / XOR 校验 / 0 元阻止转换 / 合计含克数）**
 - **API 层**：机会分析（评分/历史/参数校验 422）、行情（报价/趋势 `target` 三市场/维度校验/健康度/时效/**ETF 报价口径**/**Au99.99 克价**/**白银 5 端点 V0.71.0**）、决策、持仓（开仓/加减仓/清仓/软删除/撤销/导出/**流水查询**/**克数交易 422/400**）、业绩（收益曲线区间校验 / 获利分析）、快照、**消息面（3 槽位 + 撤销 + 历史 + 422/400/404 边界）**、央行购金（3 个 endpoint）、**复盘（meta / journal / stats / hint / horizons / backfill + 边界）**、**共振（V0.70.0：signal / strength-up 422 / history 空窗口；V0.75.1 补 target 默认 etf / 5 种 target 透传 / 6 种非法 target → 422）**、**回测（V0.71.0：run / coverage / config + 5 分钟节流）**、**认证（V0.75.0：status / 注册 / 登录 / 登出 / me / 改密 + cookie 加固 + CSRF 门禁 403 + 未登录 401 + 单用户模式零破坏）**、健康检查
@@ -27,6 +27,9 @@
 - **PWA 资源门禁**（V0.78.1 新增）：`python scripts/check_pwa_assets.py` —— 三条断言：① `static/sw.js` 的 `const VERSION` 必须等于 `v{__version__}`；② `SHELL_ASSETS` 每条 URL 可解析（`/static/` 开头的查磁盘文件、其余查 `main.py` 路由表）；③ `manifest.json` 的 `start_url` / `shortcuts[].url` / `icons[].src` 全部可达。**立项动机**：Service Worker 预缓存走 `cache.addAll()`（**原子操作**，一条 404 即整批回滚 → 离线能力归零且无任何用户可见提示，历史上真的发生过）；而 `/static/` 走 cache-first 又不后台更新，「sw.js 字节没变」就等于「老用户永远拿旧资源」。负向测试：把 VERSION 改回上一版即报「期望 vX 实际 vY」。
 - **死链门禁**（V0.78.1 新增）：`python scripts/check_links.py` —— 扫描 `README.md` 与 `docs/` 下全部 markdown（**递归**，与上一道 `check_docs_claims.py` 的**非递归**不同），校验相对链接指向的文件存在、站内锚点能在目标标题中命中（ATX / Setext 标题与 HTML `id`/`name` 三种形态）。锚点比对同时产出「宽」「窄」两个候选集 —— GitHub 会删掉 `①` 这类 Unicode 符号，只按一种规则算会**误报**。`docs/reports/` 只查文件存在性、跳过锚点（历史报告须原样保留当时的错误实体名，与 `SKIP_FILES` 同原则）。
 - **依赖声明门禁**（V0.78.1 新增）：`python scripts/check_deps.py` —— `src/` 下的三方 import **必须**在 `pyproject.toml` 的 `dependencies` 里；仅测试用到的可在任一 extra。用 `ast.walk` 覆盖函数内延迟导入，含「导入名 → 发行包名」映射表（PEP 503 名称规范化 + 真实别名）。**刻意不做反向校验**（`uvicorn` / `alembic` / `aiosqlite` / `jinja2` 属「声明了但代码不直接 import」，反向校验会造成 4 处固定误报 —— 门禁的原则是**宁愿少报也不要误报**，误报会让后来者不再信任它）。
+- **schema 漂移门禁**（**V0.129.0 新增**，CI 已接入）：`python scripts/check_schema_drift.py` —— 把 **ORM 声明的表结构**与**真实数据库的实际结构**逐列对账（列集合双向 / 类型家族 / 唯一性 / 可空性）。**立项动机**：V0.128.8 实跑审计查出生产 `users` 表**缺 `role` 列** ⇒ 三个端点 500，而**当时没有任何门禁报红** —— 因为 ① 测试库用 `create_all` 建 ⇒ **永远等于 ORM** ② CI 不跑迁移链 ③ `_verify_mysql_schema()` **只比表名**。⚠ 两种模式：**CI 模式**重建临时库（`alembic upgrade head` **+** `ensure_sqlite_columns` 运行时补列 —— 只跑 alembic 会误报 `positions.deleted_at`）⇒ 不需要 DB 服务；**运维模式** `--db-url` 指向活库（生产变更前后都该跑）。⚠ 可空性**只报危险方向**（ORM 可空 + 库 NOT NULL 无默认 ⇒ INSERT 炸）；⚠ MySQL 的 `BOOLEAN` 是 `tinyint(1)` 的别名 ⇒ 必须读 `column_type`。
+- **「按迁移链建库」的测试模式**（**V0.130.0 新增**）：`PM_TEST_SCHEMA=migrations pytest -q` —— 用**生产启动路径**（迁移链 + 运行时补列）建库，每个用例**只清数据、不重建表** ⇒ 测试跑在与生产同源的 schema 上。**默认仍是 `create_all`**（快）。CI 的 `schema-migration` job 跑这条路径。⚠ 踩过的坑：`engine` 是模块级单例 ⇒ 删库文件前**必须先 `dispose()`**，否则 SQLite 继续用已删除但仍打开的旧 inode。
+- **浏览器门禁接入 CI**（**V0.130.0 新增**）：`check_v084.mjs` / `check_v084_interactive.mjs` / `check_v085.mjs` / `check_v086.mjs` 四道 puppeteer 门禁经 `scripts/ci_browser_gates.sh` 跑（它用**临时库**起服务、跑完清理）。⚠ 这四道门禁此前**缺 `setCacheEnabled(false)`** ⇒ 正是 [roadmap.md §5.1](roadmap.md) 记录的「主文档命中磁盘缓存 ⇒ Chrome 不发 `Page.lifecycleEvent` ⇒ `page.goto` 无限期挂死」形态 ⇒ **已补**。⚠ Chrome 路径原来**写死** `/home/surui/...` ⇒ CI 上必然找不到 ⇒ 改成 `CHROME_PATH` 环境变量优先 + 常见位置回退，**找不到就明确报错退出**（门禁悄悄不跑比门禁红更坏）。
 
 ---
 

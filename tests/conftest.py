@@ -5,6 +5,7 @@ from pathlib import Path
 
 # 必须在导入 app 之前设置环境变量，
 # 保证 config / repositories 使用独立的测试库，不污染正式 data/。
+REPO_ROOT = Path(__file__).resolve().parents[1]
 TEST_DB = Path(__file__).resolve().parent / "test_gold_etf.db"
 os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///{TEST_DB}"
 os.environ["APP_ENV"] = "test"
@@ -16,6 +17,101 @@ from httpx import ASGITransport, AsyncClient  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models.base import Base  # noqa: E402
 from app.repositories.db import async_session_factory, engine  # noqa: E402
+
+# ── V0.130.0：可选的「按迁移链建库」测试模式 ──
+#
+# 为什么需要
+# ----------
+# 默认模式（``PM_TEST_SCHEMA=orm``）用 ``Base.metadata.create_all`` 建表
+# ⇒ **测试库永远等于 ORM** ⇒ 「ORM 与真实库的差异」这类问题**结构上测不出来**
+# （V0.128.8 审计查出的生产 `users` 表缺 `role` 列 ⇒ 三个端点 500，
+#   而**全量用例全绿** —— 就是这个洞）。
+#
+# ⇒ ``PM_TEST_SCHEMA=migrations`` 模式：**按生产启动路径建库**
+# （``alembic upgrade head`` **+** ``ensure_sqlite_columns`` 运行时补列），
+# 每个用例**只清数据、不重建表** ⇒ 测试跑在与生产同源的 schema 上。
+#
+# ⚠ **两条路径的差别正是要测的东西**：迁移链建出的库与 ORM 若有差异，
+#    这个模式会让它**炸出来**。
+#
+# 用法：``PM_TEST_SCHEMA=migrations pytest -q``
+TEST_SCHEMA_MODE = os.environ.get("PM_TEST_SCHEMA", "orm").strip().lower()
+
+
+@pytest.fixture(scope="session", autouse=True)
+async def _build_schema_by_migrations() -> None:
+    """按**迁移链**建库（仅 ``PM_TEST_SCHEMA=migrations`` 模式）。
+
+    复现生产启动路径：``alembic upgrade head`` **+** ``ensure_sqlite_columns``。
+    ⚠ **必须加上运行时补列那一步** —— ``positions.deleted_at`` 之类是
+    ``db_migrate.py`` 补的、迁移链里没有（``grep deleted_at migrations/versions/*.py``
+    ⇒ 0 命中）⇒ 只跑 alembic 的库与生产启动后的库**不是一回事**。
+
+    只在 session 级跑**一次**（每个用例跑一次 alembic 会让两千多个用例慢到不可用）。
+    """
+    if TEST_SCHEMA_MODE != "migrations":
+        yield
+        return
+
+    import subprocess
+    import sys
+
+    # ① 先 dispose 连接池，再删旧库文件（含 -wal / -shm）
+    # ⚠ **顺序不能反**：`engine` 是模块级单例、导入时就建好了连接池 ⇒
+    #    SQLite 会继续用**已删除但仍打开**的旧 inode ⇒
+    #    alembic 以为表不存在、重新建了 users（带 role），
+    #    但测试读到的却是旧 inode 里的表（**没有 role**）⇒
+    #    实测报 "no such column: users.role"。
+    await engine.dispose()
+    for suffix in ("", "-wal", "-shm"):
+        candidate = Path(f"{TEST_DB}{suffix}")
+        if candidate.exists():
+            candidate.unlink()
+
+    # ② 跑迁移链（子进程，与 main._run_alembic_upgrade 同一条路）
+    env = {
+        **os.environ,
+        "DATABASE_URL": f"sqlite+aiosqlite:///{TEST_DB}",
+        "PYTHONPATH": f"{REPO_ROOT}/src:{REPO_ROOT}",
+    }
+    result = subprocess.run(
+        [sys.executable, "-m", "alembic", "upgrade", "head"],
+        cwd=str(REPO_ROOT),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(f"迁移链建库失败：\n{result.stdout[-2000:]}\n{result.stderr[-2000:]}")
+
+    # ③ 运行时补列（与生产 lifespan 的 ensure_sqlite_columns 同一函数）
+    from app.utils.db_migrate import ensure_sqlite_columns
+
+    await ensure_sqlite_columns(engine)
+
+    yield
+
+
+async def _clear_data_only() -> None:
+    """只清数据、不动表结构（迁移链模式下每个用例前调用）。
+
+    ⚠ **顺序**：按依赖倒序删（先子后父）⇒ 否则外键会挡。
+    ``Base.metadata.sorted_tables`` 已按依赖排好序 ⇒ 倒着删。
+    ⚠ ``alembic_version`` 不清（那是版本账本，不是数据）。
+    """
+    from sqlalchemy import text
+
+    tables = [t for t in reversed(Base.metadata.sorted_tables) if t.name != "alembic_version"]
+    async with engine.begin() as conn:
+        for table in tables:
+            await conn.execute(text(f'DELETE FROM "{table.name}"'))
+        # 自增序列归零（SQLite 的 AUTOINCREMENT 会记住最大值 ⇒ 不归零的话
+        # 用例里新建的行 id 会一直往上飘，部分断言依赖固定 id）
+        for table in tables:
+            if table.autoincrement_column is not None:
+                seq = table.name + "_seq"
+                await conn.execute(text(f"DELETE FROM sqlite_sequence WHERE name = '{seq}'"))
 
 
 @pytest.fixture(autouse=True)
@@ -77,9 +173,13 @@ async def _reset_db() -> None:
     # 因果关系已确认，不是碰巧通过。
     await engine.dispose()
 
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.drop_all)
-        await conn.run_sync(Base.metadata.create_all)
+    if TEST_SCHEMA_MODE == "migrations":
+        # 迁移链模式：**只清数据**，表结构保持"生产同款"
+        await _clear_data_only()
+    else:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.drop_all)
+            await conn.run_sync(Base.metadata.create_all)
     yield
 
 

@@ -1,6 +1,6 @@
 # 应用版本状态（单一真源）
 
-> **基线：V0.129.1** ｜ **最近更新**：2026-12-16 ｜ **状态**：代码一致，**服务已重启**（运行中 = `0.129.1`）**
+> **基线：V0.130.0** ｜ **最近更新**：2026-12-18 ｜ **状态**：代码一致，**服务待重启**（运行中 = `0.129.1`）**
 >
 > 这份文档回答一个问题：**「这个应用现在到底是哪个版本？」**
 > 答案散落在 6 个地方（4 处代码版本号 + CHANGELOG + git tag + release notes），
@@ -9,8 +9,9 @@
 
 ## 一句话结论
 
-**当前版本 = 0.129.1**，代码里 4 处版本号完全一致（`__init__.py` / `pyproject.toml` / `uv.lock` / `static/sw.js`），
-**运行中的 8888 服务也报 `0.129.1`**（已用 systemd 重启 ⇒ 「代码 = 服务」）。
+**当前版本 = 0.130.0**，代码里 4 处版本号完全一致（`__init__.py` / `pyproject.toml` / `uv.lock` / `static/sw.js`），
+但**运行中的 8888 服务仍报 `0.129.1`** ⇒ **服务待重启**。
+⚠ 本版**零业务代码改动**（只改门禁与流水线）⇒ **不重启也无任何功能影响**。
 ✅ **线上三个 500 端点已全部恢复**：`/auth/me` 200 · `/admin/users` 200 ·
 `POST /auth/register` **403 registration_disabled**（生产注册端点已关闭）。
 ⇒ **全部 90 个 GET 端点扫一遍：0 个 5xx**。
@@ -23,15 +24,15 @@
 
 | 位置 | 文件 | 值 | 谁读它 |
 |---|---|---|---|
-| 运行时真源 | [src/app/__init__.py](../src/app/__init__.py) `__version__` | `0.129.1` | FastAPI `version=` → `/openapi.json` 的 `info.version` |
-| 包元数据 | [pyproject.toml](../pyproject.toml) `[project].version` | `0.129.1` | `pip` / `uv` 装包 |
-| 锁文件 | [uv.lock](../uv.lock) `package.gold-etf-analyzer` | `0.129.1` | `uv sync --frozen`（CI） |
-| PWA 缓存 | [static/sw.js](../static/sw.js) `const VERSION` | `v0.129.1` | Service Worker 缓存名 `gold-shell-*` / `gold-runtime-*` |
+| 运行时真源 | [src/app/__init__.py](../src/app/__init__.py) `__version__` | `0.130.0` | FastAPI `version=` → `/openapi.json` 的 `info.version` |
+| 包元数据 | [pyproject.toml](../pyproject.toml) `[project].version` | `0.130.0` | `pip` / `uv` 装包 |
+| 锁文件 | [uv.lock](../uv.lock) `package.gold-etf-analyzer` | `0.130.0` | `uv sync --frozen`（CI） |
+| PWA 缓存 | [static/sw.js](../static/sw.js) `const VERSION` | `v0.130.0` | Service Worker 缓存名 `gold-shell-*` / `gold-runtime-*` |
 
 **运行中验证**（主入口 `192.168.0.204:8888`）：
 
 ```
-GET /openapi.json  →  info.version = 0.129.1   ← 与代码一致 ✅
+GET /openapi.json  →  info.version = 0.129.1   ← ⚠ 服务未重启（零业务改动，见下）
 GET /              →  307 → /static/trend.html → 200
 ```
 
@@ -308,6 +309,25 @@ CI 的 `uv sync --frozen` 查 `pyproject.toml` ↔ `uv.lock`），
 > 判据是**远端回读**（`git ls-remote`），不是 `git push | tail` 的退出码（恒 0）。
 > ⚠ 两个 tag **各指向自己的发版 commit**（`v0.129.0` → `a7c5489`，`v0.129.1` → `7f8d951`），
 > 其后是纯文档 commit —— 与既有 tag 的指向约定一致。
+
+### 本轮：V0.130.0（2026-12-18 发版 · 工程化 P1 门禁可信）
+
+| 项 | 状态 |
+|---|---|
+| 内容 | ✅ **工程化 P1**（[engineering-plan.md](engineering-plan.md) §三 E/F/G）—— 让**门禁真的可信** |
+| 起因 | V0.128.8 审计查到的缺口：**16 道门禁里 CI 只跑 9 道**，剩下 7 道**只存在于仓库、CI 从不执行**（**只存在不跑**的门禁连坏都发现不了） |
+| ✨ **7 道手动门禁全部接进 CI** ⇒ **17/17 全在 CI 里跑** | ① `check_freshness_consistency.py`（纯静态）② `check_nav_context.mjs`（此前只被 `check_static_js.py` 当**非阻塞**冒烟跑 ⇒ 真门禁必须能红）③ `check_routes.py`（⚠ 它起**真实** in-process uvicorn ⇒ 走 lifespan ⇒ **会跑 alembic ⇒ 会改库** ⇒ 必须给**临时库**）④ 4 道**浏览器**门禁经 `scripts/ci_browser_gates.sh`（临时库起服务、跑完清理） |
+| 🐛 **浏览器门禁三个坑** | ① **缺 `setCacheEnabled(false)`** ⇒ 正是 [roadmap.md §5.1](roadmap.md) 的「goto 无限期挂死」形态（实测：缓存开 6 次导航挂 4 次、缓存关 8 次全过）② **Chrome 路径写死** `/home/surui/...` ⇒ 改成 `CHROME_PATH` 优先 + 常见位置回退，**找不到就明确报错退出**（门禁悄悄不跑比门禁红更坏）③ `uv run` 会重建本项目包 ⇒ 只读 site-packages 上报 Permission denied ⇒ 改用 venv 的 python 直跑 |
+| ✨ **「CI 跑几道」这个派生数字也守** | `check_readme_facts.py` 新增「**CI 跑门禁**」一项 ⇒ README 的「CI 跑其中 N 道」此前**无人校** ⇒ 长期腐化（实测写 7、实际 9）。口径 = ①`ci.yml` 直接调的 ②经 pytest 包的 ③经 shell 包的三类**并集** |
+| ✨ **`PM_TEST_SCHEMA=migrations` 测试模式** + CI 的 **`schema-migration`** job | 默认 `create_all` ⇒ 测试库**永远等于 ORM** ⇒ 真实 schema 漂移**结构上测不出来**（V0.129.0 的生产事故正是这样活到线上的）⇒ 新模式按**生产启动路径**建库（`alembic upgrade head` **+** `ensure_sqlite_columns`），每用例**只清数据不重建表** ⇒ 跑在与生产同源的 schema 上。⚠ 踩坑：删库文件前必须先 `engine.dispose()`（否则 SQLite 继续用旧 inode）；唯一会动 schema 的那个用例要自己把列加回来 |
+| 🔧 **迁移个数不再写死** | 5 处「32 个」改成「那些迁移」—— V0.129.0 加了第 32 个、**恰好又对上了**（纯属巧合）⇒ 写死的数字每次加迁移都会腐化 |
+| 门禁 | ✅ **17/17 道在 CI 里跑**（新增 4 个 step + 1 个 job）· 反向验证：把 facts 的「CI 跑门禁」改成 3 ⇒ 门禁立即报红 |
+| 🐛 **浏览器门禁接进 CI 时实测抓出的 4 个坑** | ① 4 道门禁**缺 `setCacheEnabled(false)`**（⇒ roadmap §5.1 那个 goto 挂死形态）② **Chrome 路径写死** `/home/surui/...` ⇒ CI 上必然找不到 ③ **固定 sleep**（2s/1.5s/4s）在冷启动服务上不够 ⇒ i18n 还没 apply ⇒ 断言误报「翻译缺失」⇒ 改成**轮询** `document.body[data-lang]` ④ **health chip 在「没有数据源」时渲染「数据加载中…」**（`sources` 恒为 `{}` ⇒ total=0）⇒ 断言 `\d+/\d+` 必红 ⇒ 改成**桩掉** `/api/v1/market/health`（固定载荷）⇒ 断言跑在确定输入上 |
+| ✅ **CI 条件下的浏览器门禁实测全绿** | 隔离实例（临时库 + 死代理 + `MARKET_PROVIDER=mock`）⇒ `check_v084` 27 · `check_v084_interactive` 通过 · `check_v085` 51 · `check_v086` 36 ⇒ **4/4 通过** |
+| 🔧 **开发 SQLite 也收敛了** | `data/gold_etf.db` 的 `users` 此前还是 legacy 形状（`alembic_version` 停在 `t2u3v4w5x6y`）⇒ 跑迁移链后收敛（`u3v4w5x6y7z`）⇒ **drift 门禁对开发库也全绿**（已实测）· 改前先备份到 `data/backups/gold_etf-dev-pre-converge-*.db` |
+| 迁移 | ✅ **零业务代码改动**（只改门禁与流水线，不碰 `src/app` 的业务逻辑）· **零生产库写入** |
+| `__version__` | ✅ 已 bump 到 `0.130.0`（4 处同步；`uv.lock` 由 `uv lock --offline` 生成） |
+| 服务 | ⚠ **待重启** —— 但本版**零业务代码改动** ⇒ **不重启也无任何功能影响**（只影响 `/openapi.json` 的 `info.version`） |
 
 ### 本轮：V0.129.1（2026-12-16 发版 · 生产库收敛）
 
@@ -751,15 +771,15 @@ CI 的 `uv sync --frozen` 查 `pyproject.toml` ↔ `uv.lock`），
 | 内容 | ✅ **生产库从 SQLite 正式切到 MySQL 8.0.46** —— 用户诉求：「当前主机已经安装了 MYSQL，我们准备数据迁移到 MYSQL 数据库」。本版交付：结构 + 历史数据**全迁**（**25 张表 / 88 284 行**，逐表「行数 + SHA-256 内容校验和」一致），停机窗口实测 **30 秒**（预算 5–30 分钟）。同时把**方言差异收进一层抽象**（`repositories/upsert.py` + `repositories/sql_expr.py`），并让**备份链路双方言统一** |
 | 用户拍板 | ✅ 三件事：① **目标形态 = 生产库正式切到 MySQL**（不是「留个影子库」）；② **历史数据 = 结构 + 全迁**；③ **停机窗口 = 可停 5–30 分钟**（实测只用掉 **30 秒**） |
 | 目标 schema 照谁建 | ✅ 照**生产 SQLite 的 `sqlite_master`**，**不是** ORM —— 实测 ORM 与生产库有 **42 处差异**（ORM 里 `news_source` 是 `String(32)`、生产库里还是 `TEXT`）⇒ 用 ORM `create_all` 生成目标结构 = 顺手改掉 42 处没人审过的东西。只有 **3 处**例外（`COLUMN_TYPE_OVERRIDES`：`news_source`/`site_name` 改 VARCHAR 因为 MySQL 的 UNIQUE/INDEX 不能建在 TEXT 上；`country_iso` 放宽到 `VARCHAR(16)` 因为库里装着 8 字符的伪 ISO `WGC_AGGR`） |
-| MySQL 上不跑 Alembic | ✅ 那 32 个迁移是「从零建库」脚本，在已有表的库上会中途失败、留下**半迁移 schema** 且版本号已推进 ⇒ 两道防线：`migrations/env.py` 对 MySQL **硬性拒绝** + `main.py::_migrate_db` 的 MySQL 分支只做**只读校验**（表齐不齐、`alembic_version` 对不对），对不上就**启动失败并说清楚**。MySQL 的 `alembic_version` 由迁移脚本**从 SQLite 一起搬过去**（`t2u3v4w5x6y`） |
+| MySQL 上不跑 Alembic | ✅ 那些迁移是「从零建库」脚本，在已有表的库上会中途失败、留下**半迁移 schema** 且版本号已推进 ⇒ 两道防线：`migrations/env.py` 对 MySQL **硬性拒绝** + `main.py::_migrate_db` 的 MySQL 分支只做**只读校验**（表齐不齐、`alembic_version` 对不对），对不上就**启动失败并说清楚**。MySQL 的 `alembic_version` 由迁移脚本**从 SQLite 一起搬过去**（`t2u3v4w5x6y`） |
 | 9 个方言坑 | ✅ ① **会话时区**（MySQL 的 `CURRENT_TIMESTAMP` 用会话时区 ⇒ 连接层钉 `SET time_zone='+00:00'`；⚠ **不能**改 server 级 `default-time-zone` —— 这台机器上还跑着别的库）；② **`rowcount` 语义**（MySQL 报「改动行数」⇒ 开 `CLIENT_FOUND_ROWS`；⚠ SQLAlchemy 的 asyncmy 实现了 `_found_rows_client_flag()` 但**基类从不调用它** ⇒ 必须自己设）；③ **行别名 `new.<col>` 只暴露 INSERT 列清单里出现过的列**（⇒ 少一列就是 error 1054）；④ **`VALUES(col)` vs `AS new`**（SQLAlchemy 按 `server_version_info` 自己换形态，**离线 `dialect()` 不设这个开关** ⇒ 离线测试必须手工 `_initialize_mysql()`）；⑤ **`strftime` 在 MySQL 8.0 上不存在**（⇒ `date_format`；且同一份表达式必须逐字同时进 `select()` 与 `group_by()`）；⑥ **`sqlite_insert` 在 MySQL 上是硬语法错**；⑦ **UNIQUE/INDEX 不能建在 TEXT 上**（1170）；⑧ **VARCHAR 长度真的会被校验**（1406）；⑨ **TEXT 列不能有字面量默认值**（1101 ⇒ 改 `DEFAULT ('')`） |
 | 🐛 顺带修掉的真缺陷 | ① **模型注册漏了 3 张表** —— `models/__init__.py` 缺 `news_feed` / `daily_money_flow_factor` / `user_news_favorite` ⇒ `Base.metadata` 只有 20 张表 ⇒ 启动期 schema 校验会**误报「MySQL 缺表」**；② **整条新闻流在 MySQL 上写不进去** —— payload 不带 `fetched_at`（靠列默认值补）而 `update_columns` 里有它 ⇒ MySQL 报 `Unknown column 'new.fetched_at'`（**只在跑那行 SQL 时才炸**，启动不炸）；③ **`cb_gold` 因子写不进去** —— `country_iso VARCHAR(3)` 装 8 字符的 `WGC_AGGR` ⇒ 严格模式报 1406；④ **两条备份工具各写各的目录**（`data/backup/` vs `data/backups/`）⇒ 同一个库两份互不相干的备份 ⇒ 目录名统一为 `backups`；⑤ **COMEX 库存卡的「1 年」变化率恒为「—」**（**与 MySQL 无关**，是被新数据触发的时间炸弹）—— 回看窗口卡在 `latest - 365d`，而源是**交易日频**（周末缺行）⇒ 恰好等于那天的观测常常不存在 ⇒ 基线被挡在窗口之外 ⇒ 1y 恒为 `None`。2026-11-09 新观测写入后窗口前移 3 天 ⇒ 窗口内最早一条（2025-11-10）比基线目标（2025-11-09）晚一天 ⇒ 1y 显示「—」。⚠ **反向验证**：同一段计算在**迁移前的 SQLite 备份数据**上跑出**同样的 None** ⇒ 与 MySQL 无关。修法：回看窗口多取 **10 天余量** ⇒ 实测 1y 变成 `base=2025-11-07 / -39.05%`。⚠ 老单测用**每天一行**的序列（没有缺口）⇒ 这条边界永远测不到 ⇒ 补了 1 条**带缺口**的回归测试（撤销修复 ⇒ **实测变红**） |
 | 备份链路 | ✅ 统一成一条口径：`scripts/daily_backup.sh`（systemd timer，每日 03:00）+ `watchdog.py` 都读 `.env.prod` 的 `DATABASE_URL` 前缀自动分流 —— SQLite ⇒ `.backup()` + `integrity_check`；MySQL ⇒ `mysqldump --single-transaction`（**不停写**的一致性快照）。⚠ 凭据走 **0600 临时 defaults 文件** ⇒ 密码不进 argv、不进环境变量、不进日志 |
-| 三库分工 | ✅ **生产 = MySQL**（`.env.prod`，迁移工具维护，**零 Alembic**）/ **开发测试 = SQLite**（`.env`，Alembic 32 个迁移照旧）/ **一次性凭据 = `.env.mysql`**（0600，已在 `.gitignore` 里） |
+| 三库分工 | ✅ **生产 = MySQL**（`.env.prod`，迁移工具维护，**零 Alembic**）/ **开发测试 = SQLite**（`.env`，Alembic 迁移照旧）/ **一次性凭据 = `.env.mysql`**（0600，已在 `.gitignore` 里） |
 | 切换后复核 | ✅ 当日再跑一次 `--verify`：**21 张表逐表 SHA-256 仍与切换瞬间的 SQLite 快照一致**；**4 张表不同** —— 全部因**线上调度器在 MySQL 上持续写入**（`gold_inventory_daily` +1 · `news_feed_items` +21 · `telemetry_events` +220 · `news_feed_daily` 行数不变但内容被重算）⇒ **迁移保真**与**应用真的在 MySQL 上写**同时得到验证 |
 | 时区实测 | ✅ 切换后新写入的行 `fetched_at = 2026-11-11 07:12:54` = **UTC**（日志本地时间 15:12:54 = UTC+8）⇒ **没偏 8 小时**；`news_feed_items` 3 584 → **3 600**（+16 新行，与调度器 `upserted=16` 一致）⇒ **upsert 在 MySQL 上真的成功** |
 | `__version__` | ✅ 已 bump 到 `0.126.0`（4 处同步：`__init__.py` / `pyproject.toml` / `uv.lock` / `sw.js`） |
-| 迁移 | ✅ **零 Alembic 迁移**（MySQL 分支压根不跑）；SQLite 侧的结构照旧由 32 个迁移管 |
+| 迁移 | ✅ **零 Alembic 迁移**（MySQL 分支压根不跑）；SQLite 侧的结构照旧由 Alembic 迁移管 |
 | 静态资源 | ✅ **未改 `static/*.html|js|css`**（只 bump 了 `sw.js` 的 `VERSION` 常量）⇒ 无 SW 缓存击穿风险 |
 | 测试 | ✅ `tests/test_repositories/` **334 passed**（其中 `test_upsert_dialect.py` **5 passed** —— **纯离线**，只断言编译出来的 SQL、不连库 ⇒ CI（只有 SQLite）也能跑）；`tests/test_services/test_gold_inventory.py` **15 passed**（含 1 条新回归测试）⇒ 合计 **349 passed** |
 | 门禁 | ✅ `ruff check src tests scripts` **0** / `ruff format --check src tests` **0** / `check_pwa_assets`（SW `v0.126.0` == 应用版本，54 条 SHELL_ASSETS）/ `check_deps`（`src/` 14 个三方 import 全在 dependencies）/ `check_i18n_keys`（**0 missing / 582 in-scope**）/ `check_static_js`（22 页 + 39 脚本）/ `check_freshness_consistency` / `check_links`（**31** 份文档 / **446** 条内部链接 + 4 个锚点）/ `check_routes`（**20 条路由**全部返回期望 status）/ `check_version_sync`（4 处版本号 + CHANGELOG 降序 + 里程碑登记 + 基线） |

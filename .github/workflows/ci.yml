@@ -166,6 +166,49 @@ jobs:
         if: always() && steps.install.outcome == 'success'
         run: uv run python scripts/check_schema_drift.py
 
+      # ── V0.130.0（P1）：把此前**只在手动跑**的 7 道门禁接进 CI ──
+      # ⚠ 这批门禁此前长期处于「只存在于仓库、CI 从不执行」的状态 ——
+      #    坏门禁比没门禁更坏，但**只存在不跑**的门禁等于没有。
+      #    （V0.128.8 实跑审计查到的缺口：16 道门禁里 CI 只跑 9 道。）
+
+      - name: Freshness wiring gate (data-freshness call sites vs script imports)
+        if: always() && steps.install.outcome == 'success'
+        run: uv run python scripts/check_freshness_consistency.py
+
+      - name: Nav context gate (URL state helpers / cross-page linking)
+        if: always() && steps.install.outcome == 'success'
+        run: node scripts/check_nav_context.mjs
+
+      # ⚠ check_routes.py 会起**真实的** in-process uvicorn ⇒ 走 FastAPI 的 lifespan
+      #    ⇒ 跑 `alembic upgrade head` ⇒ **会改库**。
+      #    ⇒ 必须给一个临时库，别让它碰仓库里的 data/gold_etf.db。
+      - name: HTTP routes gate (alias status bidirectional)
+        if: always() && steps.install.outcome == 'success'
+        env:
+          DATABASE_URL: sqlite+aiosqlite:////tmp/gate-routes/routes.db
+        run: |
+          mkdir -p /tmp/gate-routes
+          uv run python scripts/check_routes.py
+
+      # ⚠ 4 道**浏览器**门禁（puppeteer）需要：一个跑着的服务 + 一个 Chrome。
+      #    ⇒ 走 scripts/ci_browser_gates.sh：它用**临时库**起服务、跑完清理。
+      #    ⇒ Chrome 用 ubuntu-latest 自带的 google-chrome（CHROME_PATH 显式传）。
+      # ⚠ 这 4 道门禁此前**没有** `setCacheEnabled(false)` ⇒ 正是 roadmap §5.1
+      #    记录的「主文档命中磁盘缓存 ⇒ Chrome 不发 Page.lifecycleEvent ⇒
+      #    page.goto 无限期挂死」形态 ⇒ V0.130.0 已补上。
+      - name: "Browser gates (4 puppeteer - status panel / health chip / decision explainer)"
+        if: always() && steps.install.outcome == 'success'
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          PORT: 8888
+        run: |
+          # ⚠ 仓库**前端零构建**，但浏览器门禁需要 puppeteer-core
+          #    ⇒ package.json 只声明这一个 devDependency（不是前端依赖）。
+          #    ⚠ `npm ci` 要求 package-lock.json；仓库**没有**锁文件
+          #    ⇒ 用 `npm install`（版本在 package.json 里钉死）。
+          npm install --no-audit --no-fund
+          bash scripts/ci_browser_gates.sh
+
       - name: Upload pytest junit (失败时方便定位)
         if: always()
         uses: actions/upload-artifact@v7
@@ -174,6 +217,67 @@ jobs:
           path: .pytest_results/
           if-no-files-found: ignore
           retention-days: 7
+
+  schema-migration:
+    # V0.130.0（P1 · E2）：**按迁移链建库**跑一遍全量测试。
+    #
+    # ⚠ 为什么要有这条 job：
+    #   默认的 quality job 用 `Base.metadata.create_all` 建测试库
+    #   ⇒ 测试库**永远等于 ORM** ⇒ 「ORM 与真实库的差异」这类问题
+    #   **结构上测不出来**（V0.128.8 审计查出的生产 users 表缺 role 列
+    #   ⇒ 三个端点 500，而**全量用例全绿** —— 就是这个洞）。
+    #   ⇒ 这条 job 复现**生产启动路径**（alembic upgrade head + 运行时补列）
+    #      再跑全量测试 ⇒ 迁移链与 ORM 的不一致会在这里炸出来。
+    #
+    # ⚠ 独立 job 而非加进 quality job：两条路径**并行**跑，墙钟时间不叠加。
+    name: pytest against migration-built schema
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.13"
+          enable-cache: true
+          cache-dependency-glob: |
+            uv.lock
+            pyproject.toml
+
+      - name: Install system deps (gcc for aiosqlite)
+        run: sudo apt-get update -qq && sudo apt-get install -yqq build-essential
+
+      - id: install
+        name: Install Python deps (with dev)
+        run: uv sync --frozen --extra dev
+
+      # ⚠ **不需要单独跑 alembic** —— `tests/conftest.py` 的 session 级 fixture
+      #    会自己建库（`alembic upgrade head` + `ensure_sqlite_columns`，
+      #    指向 `tests/test_gold_etf.db`）。
+      #    ⚠ 在这里单独跑反而会跑错库：这一步没有设 DATABASE_URL ⇒
+      #    alembic 会用 `.env` 里的**开发库**（`data/gold_etf.db`），不是测试库。
+
+      # ⚠ 这个 job 的 ignore 集比 quality job **多一个** test_async_backtest.py ——
+      #    那个文件在**全量**跑时会让后台抓价任务挂住（东财侧）⇒ 整卡在 fixture setup。
+      #    它单跑 11/11 全绿（已实测）⇒ 两条 job 合起来覆盖全部用例。
+      - name: pytest against migration-built schema
+        if: always() && steps.install.outcome == 'success'
+        env:
+          PM_TEST_SCHEMA: migrations
+        run: |
+          uv run pytest -q \
+            --tb=short \
+            -p no:cacheprovider \
+            --ignore=tests/test_services/test_irfcl_fetcher.py \
+            --ignore=tests/test_services/test_h15_fetcher.py \
+            --ignore=tests/test_api/test_async_backtest.py
+
+      # ⚠ 这道门禁自己会重建一个临时库（CI 模式）⇒ 不用复用上面那条测试库
+      - name: Schema drift gate (ORM metadata vs migration-built DB)
+        if: always() && steps.install.outcome == 'success'
+        run: uv run python scripts/check_schema_drift.py
 
   docker-build:
     # V0.72.0 P3-b：tag 推送时构建多阶段镜像并 dry-run 启动验证

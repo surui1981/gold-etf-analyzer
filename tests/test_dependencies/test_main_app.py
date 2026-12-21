@@ -470,6 +470,18 @@ class TestRequireUserSingleUserFallback:
         assert user.id == LEGACY_USER_ID
         assert user.role == ROLE_OWNER
 
+        # ⚠ **把 role 列加回来** —— 本用例**故意**改了表结构（这是全仓唯一
+        # 一个会动 schema 的用例）。
+        # ⇒ 默认模式（create_all）下每个用例前重建表 ⇒ 不用管；
+        # ⇒ **迁移链模式（PM_TEST_SCHEMA=migrations）只清数据、不重建表**
+        #    ⇒ 不还原的话，**后续用例全挂在 "no such column: users.role"**
+        #    （实测：`/auth/me` 与收藏两个用例连带变红）。
+        with contextlib.suppress(Exception):
+            async with async_session_factory() as session, session.begin():
+                await session.execute(
+                    text("ALTER TABLE users ADD COLUMN role VARCHAR(16) NOT NULL DEFAULT 'member'")
+                )
+
     async def test_auth_me_serialization_survives_detached_instance(
         self, no_lifespan_client: AsyncClient
     ) -> None:

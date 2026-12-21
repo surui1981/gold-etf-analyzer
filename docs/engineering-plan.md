@@ -16,6 +16,8 @@
 **这个项目的"功能"已经足够，"地基"有三处裂缝**：① 生产库的 `users` 表与 ORM 脱节 ⇒ 线上 3 个端点 500；
 ② 测试库永远等于 ORM ⇒ 这类脱节**结构上测不出来**；③ 16 道门禁里 CI 只跑 9 道，README 还写 7 道。
 
+> ✅ **这三处已在 V0.129.0 / V0.130.0 补上**（drift 门禁 + 迁移链测试模式 + 17/17 全在 CI 里跑）。
+
 **本计划的全部内容 = 堵这三处裂缝，外加把常规工程化补齐。**
 
 ---
@@ -178,20 +180,28 @@
 
 **问题**：CI 只跑 SQLite、只跑 `create_all` ⇒ 生产用的那条建库路径**在 CI 里从未被执行过**。
 
-| 步骤 | 做什么 | 注意 |
-|---|---|---|
-| **E1** | 让 `tests/conftest.py` 支持**用迁移链建库**的测试模式 | `conftest.py:9` 在 import 时设 `DATABASE_URL`，`:78-82` 每个用例 `drop_all` + `create_all` ⇒ 必须加一个开关（如 `PM_TEST_SCHEMA=migrations`）让 fixture **跳过** drop/create，改成**只清数据不建表**（保 FK 顺序删）。**不能每个用例跑一次 alembic**（2316 个用例会拖垮 CI）⇒ 迁移链只在 session 级跑一次 |
-| **E2** | CI 加一条 job：`alembic upgrade head` 建临时库 → 跑全量测试 → 跑 drift 门禁 | 这条 job 会**同时**暴露"迁移链建出的库跑不过测试"和"迁移链 ≠ ORM" |
-| **E3** | （可选，排 P2）CI 加 MySQL service 容器，跑方言敏感的子集 | 现有 `tests/test_repositories/test_upsert_dialect.py` 只**编译** MySQL SQL、不连库 ⇒ 真实 MySQL 才是它的验收环境 |
+| 步骤 | 做什么 | 注意 | 状态 |
+|---|---|---|---|
+| **E1** | 让 `tests/conftest.py` 支持**用迁移链建库**的测试模式 | `conftest.py:9` 在 import 时设 `DATABASE_URL`，`:78-82` 每个用例 `drop_all` + `create_all` ⇒ 必须加一个开关（如 `PM_TEST_SCHEMA=migrations`）让 fixture **跳过** drop/create，改成**只清数据不建表**（保 FK 顺序删）。**不能每个用例跑一次 alembic**（两千多个用例会拖垮 CI）⇒ 迁移链只在 session 级跑一次 | ✅ **V0.130.0** |
+| **E2** | CI 加一条 job：按迁移链建库 → 跑全量测试 → 跑 drift 门禁 | 这条 job 会**同时**暴露"迁移链建出的库跑不过测试"和"迁移链 ≠ ORM" | ✅ **V0.130.0**（`schema-migration` job，与 quality job **并行** ⇒ 墙钟不叠加） |
+| **E3** | （可选，排 P2）CI 加 MySQL service 容器，跑方言敏感的子集 | 现有 `tests/test_repositories/test_upsert_dialect.py` 只**编译** MySQL SQL、不连库 ⇒ 真实 MySQL 才是它的验收环境 | ⬜ 排 P2 |
+
+> ⚠ **E1 踩过的三个坑**（都在 M15 里逐条记了）：
+> ① `engine` 是模块级单例 ⇒ 删库文件前**必须先 `dispose()`**，否则 SQLite 继续用已删除但仍打开的旧 inode
+>    ⇒ 实测报 `no such column: users.role`（建了新表、读的是旧表）
+> ② 迁移模式**必须复现完整启动路径**（含 `ensure_sqlite_columns` 运行时补列）——
+>    只跑 alembic 的库**不是**生产启动后的库（`positions.deleted_at` 那类列迁移链里没有）
+> ③ 全仓**唯一**会动 schema 的用例（`test_fallback_survives_role_column_missing` 故意 DROP 掉 `role` 列）
+>    ⇒ 迁移模式下必须**自己把列加回来**，否则后续用例全挂
 
 ### F · 门禁覆盖面收口
 
-| 步骤 | 做什么 |
-|---|---|
-| **F1** | **修 README 的"CI 跑其中 7 道"**（实际 9 道）⇒ 并**扩展 `check_readme_facts.py`** 让它也校"CI 实际跑几道"（现在只校总数 16，"7"这句说明无人守）——**这是"派生数字会腐化"的老坑**（见 memory `ui-hardcoded-number-rotates`） |
-| **F2** | 把 7 道手动门禁接进 CI：`check_routes.py` / `check_freshness_consistency.py` / `check_nav_context.mjs` / `check_v084.mjs` / `check_v084_interactive.mjs` / `check_v085.mjs` / `check_v086.mjs` |
-| **F3** | ⚠️ **接浏览器门禁的前置**：`check_v085.mjs` 单次 **138 秒**、**27 次 `page.goto`**、**没有 `setCacheEnabled(false)`** ⇒ 正是 [roadmap.md §5.1](roadmap.md) 记录的"磁盘缓存 ⇒ goto 无限期挂死"形态。**先补那一行、再评估耗时**，否则 CI 会随机挂 |
-| **F4** | ⚠️ `check_routes.py` 会**起真实 uvicorn → 跑 lifespan → 触发 `alembic upgrade`**，打的是**开发库**（`data/gold_etf.db`）⇒ 接进 CI 前要确认它不会在 CI 里改仓库外的库；且它**要服务在跑** ⇒ CI 里得先起服务 |
+| 步骤 | 做什么 | 状态 |
+|---|---|---|
+| **F1** | **修 README 的"CI 跑其中 7 道"**（实际 9 道）⇒ 并**扩展 `check_readme_facts.py`** 让它也校"CI 实际跑几道"（现在只校总数 16，"7"这句说明无人守）——**这是"派生数字会腐化"的老坑**（见 memory `ui-hardcoded-number-rotates`） | ✅ **V0.130.0**（新增「CI 跑门禁」事实项；反向验证：改成 3 ⇒ 立刻报红） |
+| **F2** | 把 7 道手动门禁接进 CI：`check_routes.py` / `check_freshness_consistency.py` / `check_nav_context.mjs` / `check_v084.mjs` / `check_v084_interactive.mjs` / `check_v085.mjs` / `check_v086.mjs` | ✅ **V0.130.0**（⇒ **17/17 全在 CI 里跑**） |
+| **F3** | ⚠️ **接浏览器门禁的前置**：`check_v085.mjs` 单次 **138 秒**、**27 次 `page.goto`**、**没有 `setCacheEnabled(false)`** ⇒ 正是 [roadmap.md §5.1](roadmap.md) 记录的"磁盘缓存 ⇒ goto 无限期挂死"形态。**先补那一行、再评估耗时**，否则 CI 会随机挂 | ✅ **V0.130.0**（4 道浏览器门禁**全**补了；另把 Chrome 路径从写死改成 `CHROME_PATH` 优先 + 常见位置回退 + **找不到就明确报错退出**） |
+| **F4** | ⚠️ `check_routes.py` 会**起真实 uvicorn → 跑 lifespan → 触发 `alembic upgrade`**，打的是**开发库**（`data/gold_etf.db`）⇒ 接进 CI 前要确认它不会在 CI 里改仓库外的库；且它**要服务在跑** ⇒ CI 里得先起服务 | ✅ **V0.130.0**（它**自己**起 in-process uvicorn ⇒ 不用外部服务；CI 里给 `DATABASE_URL` 指**临时库** ⇒ 不碰开发库） |
 
 ### G · 补齐"事实一致"的第二道闸
 
@@ -202,11 +212,21 @@
 → **G1**：`check_docs_claims.py` 或 facts 门禁加一条"文档里出现的门禁数必须与实际一致"的扫描
 （带显式豁免清单，照 `check_docs_claims.py` 的 `ALLOW` 写法）。
 
+✅ **V0.130.0 落地（部分）**：F1 已把「**CI 跑门禁**」纳入 facts 门禁
+⇒ README facts 块里的门禁相关数字**全部有人守**了。
+⚠ 但 `docs/overview.md:73` 这类**facts 块之外**的散落数字**仍未被扫**
+（"10 道脚本门禁"那处已订正，但**没有机制防它再腐化**）⇒ G1 的**全文扫描**部分留待后续。
+
 → **G2**（顺带）：修**迁移个数的腐化数字**——`src/app/main.py:96`、
 `docs/version-status.md:664/668/672`、`docs/releases/milestones/m11-*.md`
-都写「**32** 个 Alembic 迁移」，实测 `migrations/versions/*.py` 是 **31** 个文件 /
+都写「**32** 个 Alembic 迁移"，实测 `migrations/versions/*.py` 是 **31** 个文件 /
 `alembic history` **31** 条 ⇒ 多算了 1。这类数字正是 G1 要管的：
 `check_readme_facts.py` 守住了 README 的 facts 块，**facts 块之外的散落数字无人守**。
+
+✅ **V0.130.0 落地**：**不再写死数字** ⇒ 改成「那些迁移」/「Alembic 迁移链」
+（`src/app/main.py` + `docs/version-status.md` ×3 + `docs/deployment.md` ×2 + `docs/engineering-plan.md` ×1）。
+⚠ 理由：**写死的数字每次加迁移都会腐化** —— V0.129.0 加了第 32 个迁移，
+「32 个」**恰好又对上了**（纯属巧合）⇒ 不能靠"偶尔对"来判定它是对的。
 
 ---
 
@@ -287,9 +307,9 @@ python scripts/check_docs_claims.py && python scripts/check_links.py && python s
 | 2 | 新 Alembic revision 收敛 `users` + 修 `d5f81a3c9b47` 无守卫 | 1 | 中（改迁移链） | ✅ **V0.129.0** |
 | 3 | 新增 `scripts/check_schema_drift.py` + 其 pytest 包装 + 接进 CI + 同步 README facts | 2 | 低 | ✅ **V0.129.0** |
 | 4 | `main._bootstrap_default_user()` | 2 | 低 | ✅ **V0.129.0** |
-| 5 | `conftest.py` 支持迁移链建库 + CI 新 job（E1/E2） | 2 | 中（碰 2316 个用例的 fixture） |
-| 6 | 修 README 门禁数 + 扩 facts 门禁（F1/G1） | 3 | 低 |
-| 7 | 7 道手动门禁接 CI（F2–F4） | 3 | 中（浏览器门禁耗时与挂死） |
+| 5 | `conftest.py` 支持迁移链建库 + CI 新 job（E1/E2） | 2 | 中（碰两千多个用例的 fixture） | ✅ **V0.130.0** |
+| 6 | 修 README 门禁数 + 扩 facts 门禁（F1/G1） | 3 | 低 | ✅ **V0.130.0** |
+| 7 | 7 道手动门禁接 CI（F2–F4） | 3 | 中（浏览器门禁耗时与挂死） | ✅ **V0.130.0** |
 | 8 | **生产 MySQL 定向 ALTER**（备份 → 演练 → 改 → 重启 → 验收） | 2、4 | **高（动真数据）** | ✅ **V0.129.1**（已执行，验收 0 个 5xx） |
 
 > **第 8 步刻意排在最后**：前面的步骤都是可回滚的代码/测试改动，
@@ -328,7 +348,7 @@ python scripts/check_docs_claims.py && python scripts/check_links.py && python s
 | **V0.128.8** | 本轮文档侧成果（部署 runbook 重排 + 工程化审计 + 改进计划） | §一–§三 | ✅ **已发**（2026-12-10） |
 | **V0.129.0** | **P0 止血**：users 表收敛 + `load_only` 修复 + drift 门禁 + `bootstrap_default_user` | §二 A/B/C | ✅ **已发**（2026-12-15）—— 落地明细见 [M14 里程碑文档](releases/milestones/m14-engineering-p0-v0.129.md) |
 | **V0.129.1** | **生产 MySQL 定向 ALTER**（备份 → 演练 → 改 → 重启 → 验收） | §二 D | ✅ **已发**（2026-12-16）—— 单独打：这是**动真数据**的一步，回滚代价与代码版本不同 |
-| **V0.130.0** | **P1 门禁可信**：CI 跑迁移链建库 + 7 道手动门禁接入 + README 口径门禁化 | §三 E/F/G | ✅ 打 |
+| **V0.130.0** | **P1 门禁可信**：CI 跑迁移链建库 + 7 道手动门禁接入 + README 口径门禁化 | §三 E/F/G | ✅ **已发**（2026-12-18）—— 落地明细见 [M15 里程碑文档](releases/milestones/m15-engineering-p1-v0.130.md) |
 | **V0.131.0+** | **P2 常规工程化**（mypy / pytest-cov / dependabot / pre-commit / nightly / release workflow / health 探 DB） | §五 H1–H9 | 逐项独立发 |
 
 ⚠️ **为什么生产 ALTER 要单独占一个版本号**：它与代码版本是**两件事**——
@@ -349,7 +369,7 @@ python scripts/check_docs_claims.py && python scripts/check_links.py && python s
 
 **打完 tag 后**：
 
-7. `git tag -a vX.Y.Z -m "V0.X.Y.Z <一句话>"`（**annotated**，与既有 132 个 tag 同规格）
+7. `git tag -a vX.Y.Z -m "V0.X.Y.Z <一句话>"`（**annotated**，与既有 tag 同规格）
 8. `git push origin main` + `git push origin vX.Y.Z`
 9. **判据 = 远端回读**（`git ls-remote`），**不是 `git push | tail` 的退出码**（恒 0，失败会伪装成成功）
    ⇒ `refs/heads/main` 应 == `git rev-parse HEAD`；`refs/tags/vX.Y.Z^{}` 应 == tag 指向的 commit
