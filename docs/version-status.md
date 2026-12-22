@@ -1,6 +1,6 @@
 # 应用版本状态（单一真源）
 
-> **基线：V0.130.0** ｜ **最近更新**：2026-12-18 ｜ **状态**：代码一致，**服务待重启**（运行中 = `0.129.1`）**
+> **基线：V0.130.1** ｜ **最近更新**：2026-12-22 ｜ **状态**：代码一致，**服务待重启**（运行中 = `0.129.1`）**
 >
 > 这份文档回答一个问题：**「这个应用现在到底是哪个版本？」**
 > 答案散落在 6 个地方（4 处代码版本号 + CHANGELOG + git tag + release notes），
@@ -24,10 +24,10 @@
 
 | 位置 | 文件 | 值 | 谁读它 |
 |---|---|---|---|
-| 运行时真源 | [src/app/__init__.py](../src/app/__init__.py) `__version__` | `0.130.0` | FastAPI `version=` → `/openapi.json` 的 `info.version` |
-| 包元数据 | [pyproject.toml](../pyproject.toml) `[project].version` | `0.130.0` | `pip` / `uv` 装包 |
-| 锁文件 | [uv.lock](../uv.lock) `package.gold-etf-analyzer` | `0.130.0` | `uv sync --frozen`（CI） |
-| PWA 缓存 | [static/sw.js](../static/sw.js) `const VERSION` | `v0.130.0` | Service Worker 缓存名 `gold-shell-*` / `gold-runtime-*` |
+| 运行时真源 | [src/app/__init__.py](../src/app/__init__.py) `__version__` | `0.130.1` | FastAPI `version=` → `/openapi.json` 的 `info.version` |
+| 包元数据 | [pyproject.toml](../pyproject.toml) `[project].version` | `0.130.1` | `pip` / `uv` 装包 |
+| 锁文件 | [uv.lock](../uv.lock) `package.gold-etf-analyzer` | `0.130.1` | `uv sync --frozen`（CI） |
+| PWA 缓存 | [static/sw.js](../static/sw.js) `const VERSION` | `v0.130.1` | Service Worker 缓存名 `gold-shell-*` / `gold-runtime-*` |
 
 **运行中验证**（主入口 `192.168.0.204:8888`）：
 
@@ -317,6 +317,19 @@ CI 的 `uv sync --frozen` 查 `pyproject.toml` ↔ `uv.lock`），
 | `refs/heads/main` | `f1b801f` | `f1b801f` | ✅ |
 | `refs/tags/v0.130.0` / `^{}` | `de41588` / `f1b801f` | 同 | ✅ |
 | tag 数（去掉 `^{}` 行） | **137** | **137** | ✅ 差 0 |
+
+### 本轮：V0.130.1（2026-12-22 发版 · 迁移链的 4 个 bug 修掉）
+
+| 项 | 状态 |
+|---|---|
+| 内容 | ✅ 修 V0.130.0 的**迁移链测试模式**当场抓出的 4 个真缺陷 + drift 门禁补「默认值」这一维 |
+| 🐛 **4 个 bug** | ① `gold_inventory_daily.id` 漏 `primary_key=True`（SQLite 里不是 rowid 别名 ⇒ 插入不自动赋值）②③ `a3f2c1d5e6f7` 的**手写重建** DDL 漏 `DEFAULT CURRENT_TIMESTAMP`（⇒ 重建后没有库侧默认值 ⇒ ORM 省略该列 ⇒ INSERT 炸 / 静默存 NULL）④ `users` 建表无守卫（V0.129.0 已修） |
+| ⚠ **为什么生产没踩到** | 生产与开发库的表**都是 `create_all` 建的**（形状本来就对）⇒ **只有「按迁移链从零建库」会撞上** ⇒ **这个仓库从来没真正验证过「从零部署」这条路** —— 而那正是新环境部署会走的路 |
+| ⚠ **对生产零影响** | 修的是**迁移文件**，而生产的 `alembic_version` 已越过那些 revision ⇒ 文件再也不会被读到（已实测生产这三张表都正确：都有 PK、都有 `now()` 默认） |
+| ✨ **drift 门禁补「默认值」** | 此前只比列集合 / 类型 / 唯一性 / 可空性 ⇒ 漏掉「ORM 省略该列、库里没默认值 ⇒ INSERT 炸」这一类。⇒ 已知豁免 1 条（`news_scores.scored_at`：契约不符但实测库里无 NULL） |
+| 🧪 **修一个「碰巧绿」的测试** | `test_ai_chat` 的排序断言依赖 `ORDER BY last_message_at DESC` 的**并列顺序** ⇒ 而 `CURRENT_TIMESTAMP` 只有**秒级精度** ⇒ 同一秒建的行时间戳相同 ⇒ 顺序由查询计划决定 ⇒ 不可依赖 ⇒ 改成显式给不同时间戳 |
+| 迁移 | ⚠ 改了 **3 个迁移文件**（`s1t2u3v4w5x` / `a3f2c1d5e6f7`）⇒ **只影响「从零建库」**；生产**零影响**（版本号已越过）· **零生产库写入** |
+| `__version__` | ✅ 已 bump 到 `0.130.1`（4 处同步；`uv.lock` 由 `uv lock --offline` 生成） |
 
 ### 本轮：V0.130.0（2026-12-18 发版 · 工程化 P1 门禁可信）
 

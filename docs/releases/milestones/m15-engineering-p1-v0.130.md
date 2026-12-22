@@ -234,4 +234,5 @@ README 的 facts 块里「脚本门禁 | 17 | `scripts/check_*`，CI 跑其中 8
 
 | 版本 | 日期 | 内容 |
 |---|---|---|
+| V0.130.1 | 2026-12-22 | **迁移链测试模式抓出的 4 个真 bug** —— ① `gold_inventory_daily.id` 漏 `primary_key=True`（SQLite 里不是 rowid 别名 ⇒ 插入不自动赋值）②③ `a3f2c1d5e6f7` 的**手写重建** DDL 漏了 `DEFAULT CURRENT_TIMESTAMP`（⇒ 重建后没有库侧默认值 ⇒ ORM 省略该列 ⇒ INSERT 炸 / 静默存 NULL）④ `users` 建表无守卫（V0.129.0 已修）。⚠ **生产没踩到**（表都是 `create_all` 建的）⇒ **这个仓库从来没真正验证过「从零部署」这条路** —— 而那正是新环境部署会走的路。⚠ 修迁移文件对生产零影响（版本号已越过那些 revision ⇒ 文件再也不会被读到）。另：drift 门禁补上「默认值」这一维；修一个「碰巧绿」的测试（`last_message_at` 秒级精度 ⇒ ORDER BY 并列） |
 | V0.130.0 | 2026-12-18 | **工程化 P1 门禁可信** —— ① **7 道「只存在不跑」的门禁全部接进 CI**（含 4 道浏览器门禁经 `ci_browser_gates.sh`）⇒ **17/17 全在 CI 里跑** ② 4 道浏览器门禁**补 `setCacheEnabled(false)`** + Chrome 路径改 `CHROME_PATH` 优先 + **找不到就明确报错退出** ③ `check_readme_facts.py` 新增「**CI 跑门禁**」事实项 ⇒ 这类说明不再悄悄腐化 ④ 新增 **`PM_TEST_SCHEMA=migrations`** 测试模式（按生产启动路径建库）+ CI 的 **`schema-migration`** job（与 quality job 并行）⑤ 迁移个数从写死改成不写死 · **零业务代码改动** |

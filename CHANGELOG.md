@@ -4,6 +4,40 @@
 >
 > 详细 release notes 见 [docs/releases/](docs/releases/) 系列
 
+## [V0.130.1] · 2026-12-22
+
+`修迁移链的 4 个 bug + drift 门禁补「默认值」这一维` — fix
+
+> 起因：V0.130.0 的**迁移链测试模式**（CI 的 `schema-migration` job）当场抓出的
+> 4 个真缺陷 —— 它们**只影响「按迁移链从零建库」**。
+
+- 🐛 **迁移链的 4 个 bug**
+  ① `s1t2u3v4w5x_gold_inventory_daily.py`：`id` **漏了 `primary_key=True`**
+     ⇒ SQLite 里 `id` 就**不是 rowid 别名** ⇒ 插入时**不自动赋值**
+     ⇒ `NOT NULL constraint failed: gold_inventory_daily.id`
+  ②③ `a3f2c1d5e6f7_user_isolation_batch2.py`：两处**手写的重建 DDL**
+     （`push_subscriptions.created_at` / `news_scores.scored_at`+`updated_at`）
+     **漏了 `DEFAULT CURRENT_TIMESTAMP`** ⇒ 重建后没有库侧默认值
+     ⇒ ORM 省略该列 ⇒ **INSERT 炸** / **静默存 NULL**
+  ④ `users` 建表无存在性守卫（V0.129.0 已修）
+- ⚠ **为什么生产没踩到**：生产与开发库的表**都是 `create_all` 建的**
+  （`create_all` 以 ORM 为准 ⇒ 形状本来就对）⇒ **只有「按迁移链从零建库」会撞上**
+  ⇒ 也就是说：**这个仓库从来没有真正验证过「从零部署」这条路** ——
+  而那正是新环境部署时会走的路。
+- ⚠ **修迁移文件对生产零影响**：生产的 `alembic_version` 已越过那些 revision
+  ⇒ 文件**再也不会被读到**（已实测生产这三张表都正确：都有 PK、都有 `now()` 默认）
+- ✨ **drift 门禁补上「默认值」这一维**（此前只比列集合 / 类型 / 唯一性 / 可空性）
+  ⇒ 判据：ORM 该列**只有** server_default（无 Python 侧 default）⇒ INSERT 时被省略
+  ⇒ 库里没默认值 ⇒ 要么 **INSERT 炸**、要么**静默存 NULL**
+  ⇒ 已知豁免 1 条（`news_scores.scored_at`：契约不符但实测库里无 NULL）
+- 🧪 **修一个「碰巧绿」的测试**：`test_ai_chat` 的排序断言
+  ⇒ `last_message_at` 的库侧默认是 `CURRENT_TIMESTAMP` ⇒ **秒级精度**
+  ⇒ 同一秒建的 3 行时间戳**完全相同** ⇒ `ORDER BY last_message_at DESC` 出现**并列**
+  ⇒ 返回顺序由**查询计划**决定 ⇒ 不可依赖
+  （实测：create_all 建的库恰好按插入序返回 ⇒ 测试"碰巧绿"；
+  迁移链建的库换了计划 ⇒ 变红 ⇒ **是测试的脆弱，不是代码的 bug**）
+  ⇒ 改成**显式给两个对话不同的时间戳** ⇒ 断言测的才是"按 last_message_at 倒序"本身
+
 ## [V0.130.0] · 2026-12-18
 
 `工程化 P1 门禁可信：7 道「只存在不跑」的门禁全部接进 CI` — ci
