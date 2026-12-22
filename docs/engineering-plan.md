@@ -349,7 +349,8 @@ python scripts/check_docs_claims.py && python scripts/check_links.py && python s
 | **V0.129.0** | **P0 止血**：users 表收敛 + `load_only` 修复 + drift 门禁 + `bootstrap_default_user` | §二 A/B/C | ✅ **已发**（2026-12-15）—— 落地明细见 [M14 里程碑文档](releases/milestones/m14-engineering-p0-v0.129.md) |
 | **V0.129.1** | **生产 MySQL 定向 ALTER**（备份 → 演练 → 改 → 重启 → 验收） | §二 D | ✅ **已发**（2026-12-16）—— 单独打：这是**动真数据**的一步，回滚代价与代码版本不同 |
 | **V0.130.0** | **P1 门禁可信**：CI 跑迁移链建库 + 7 道手动门禁接入 + README 口径门禁化 | §三 E/F/G | ✅ **已发**（2026-12-18）—— 落地明细见 [M15 里程碑文档](releases/milestones/m15-engineering-p1-v0.130.md) |
-| **V0.131.0+** | **P2 常规工程化**（mypy / pytest-cov / dependabot / pre-commit / nightly / release workflow / health 探 DB） | §五 H1–H9 | 逐项独立发 |
+| **V0.131.0** | **X1 · 同步阻塞 I/O 改异步**（`urllib` / akshare → httpx） | §8.2.1 | 逐项独立发 —— **它是生产可用性问题**（一个慢数据源就能拖垮整个服务），排在 P2 各项之前 |
+| **V0.132.0+** | **P2 常规工程化**（mypy / pytest-cov / dependabot / pre-commit / nightly / release workflow / health 探 DB / `network_enabled` 死配置） | §五 H1–H9 | 逐项独立发 |
 
 ### 8.2.1 P1 期间新发现的、**不在原计划里**的两件事
 
