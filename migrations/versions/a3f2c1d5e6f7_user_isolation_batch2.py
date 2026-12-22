@@ -130,7 +130,9 @@ def _rebuild_news_scores_unique() -> None:
         "score_date DATE NOT NULL, slot INTEGER NOT NULL DEFAULT 1, "
         "score FLOAT NOT NULL, direction VARCHAR(16) NOT NULL, "
         "notes VARCHAR(500), basis TEXT DEFAULT '', review_note TEXT DEFAULT '', "
-        "backfilled INTEGER DEFAULT 0, scored_at DATETIME, updated_at DATETIME, "
+        "backfilled INTEGER DEFAULT 0, "
+        "scored_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, "
+        "updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, "
         "user_id INTEGER NOT NULL DEFAULT 1)"
     )
     op.execute(f"INSERT INTO news_scores_new ({cols}) SELECT {cols} FROM news_scores")
@@ -168,7 +170,7 @@ def _rebuild_push_unique() -> None:
         "id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, "
         "endpoint VARCHAR(512) NOT NULL, "
         "p256dh TEXT NOT NULL, auth TEXT NOT NULL, "
-        "user_agent VARCHAR(256), created_at DATETIME NOT NULL, "
+        "user_agent VARCHAR(256), created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, "
         "archived_at DATETIME, user_id INTEGER NOT NULL DEFAULT 1)"
     )
     op.execute(f"INSERT INTO push_subscriptions_new ({cols}) SELECT {cols} FROM push_subscriptions")

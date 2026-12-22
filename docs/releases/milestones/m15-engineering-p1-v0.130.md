@@ -154,7 +154,32 @@ CI 脚本里起服务时用 `uv run python -m uvicorn …` ⇒ `uv run` 会重�
 
 ---
 
-## 三、「按迁移链建库」的测试模式
+## 三、「按迁移链建库」的测试模式 —— **它当场抓出了 4 个真 bug**
+
+⭐ **这是本轮最有价值的产出**：迁移链测试模式不是"多跑一遍测试"，
+它**当场抓出了 4 个只影响"按迁移链新建的库"的真缺陷**。
+
+| # | 缺陷 | 症状 | 影响面 |
+|---|---|---|---|
+| ① | `s1t2u3v4w5x`（gold_inventory_daily）的 `id` **漏了 `primary_key=True`** | SQLite 里 `id` 就**不是 rowid 别名** ⇒ 插入时**不自动赋值** ⇒ `NOT NULL constraint failed: gold_inventory_daily.id` | 只影响**按迁移链新建的库** |
+| ② | `a3f2c1d5e6f7` 的 **手写重建** DDL 里 `push_subscriptions.created_at` **漏了 `DEFAULT CURRENT_TIMESTAMP`** | 重建后该列没有库侧默认值 ⇒ ORM 省略该列 ⇒ `NOT NULL constraint failed: push_subscriptions.created_at` | 同上 |
+| ③ | 同一处重建里 `news_scores.scored_at` / `updated_at` **漏了默认值** | 同上（`scored_at` 变可空 ⇒ 静默存 NULL） | 同上 |
+| ④ | `a3f2c1d5e6f7` 的 `users` 建表**无存在性守卫** | 在已有 `users` 的库上炸 `table users already exists` | 同上（V0.129.0 已修） |
+
+⚠ **为什么生产没踩到**：生产与开发库的表**都是 `create_all` 建的**
+（`create_all` 以 ORM 为准 ⇒ 形状本来就对）⇒ **只有"按迁移链从零建库"才会撞上这 4 个**。
+⇒ 也就是说：**这个仓库从来没有真正验证过"从零部署"这条路** ——
+而那正是新环境部署时会走的路。
+
+⚠ **修法不影响生产**：改的是**迁移文件**，而生产的 `alembic_version` 已经越过那些
+revision ⇒ 文件**再也不会被读到** ⇒ 生产**零影响**（已实测生产这三张表都正确）。
+
+⇒ **这就是"迁移链测试模式"存在的意义**：它把一条**从未被走过的部署路径**变成了
+**每次 CI 都走的路径**。
+
+---
+
+## 三·补、「按迁移链建库」的测试模式
 
 ### 3.1 为什么需要
 

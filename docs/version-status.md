@@ -331,6 +331,8 @@ CI 的 `uv sync --frozen` 查 `pyproject.toml` ↔ `uv.lock`），
 | 🔧 **迁移个数不再写死** | 5 处「32 个」改成「那些迁移」—— V0.129.0 加了第 32 个、**恰好又对上了**（纯属巧合）⇒ 写死的数字每次加迁移都会腐化 |
 | 门禁 | ✅ **17/17 道在 CI 里跑**（新增 4 个 step + 1 个 job）· 反向验证：把 facts 的「CI 跑门禁」改成 3 ⇒ 门禁立即报红 |
 | 🐛 **浏览器门禁接进 CI 时实测抓出的 4 个坑** | ① 4 道门禁**缺 `setCacheEnabled(false)`**（⇒ roadmap §5.1 那个 goto 挂死形态）② **Chrome 路径写死** `/home/surui/...` ⇒ CI 上必然找不到 ③ **固定 sleep**（2s/1.5s/4s）在冷启动服务上不够 ⇒ i18n 还没 apply ⇒ 断言误报「翻译缺失」⇒ 改成**轮询** `document.body[data-lang]` ④ **health chip 在「没有数据源」时渲染「数据加载中…」**（`sources` 恒为 `{}` ⇒ total=0）⇒ 断言 `\d+/\d+` 必红 ⇒ 改成**桩掉** `/api/v1/market/health`（固定载荷）⇒ 断言跑在确定输入上 |
+| 🐛 **迁移链测试模式当场抓出 4 个真 bug** | 都只影响「**按迁移链从零建库**」：① `gold_inventory_daily.id` 漏 `primary_key=True`（SQLite 里不是 rowid 别名 ⇒ 插入不自动赋值）②③ `a3f2c1d5e6f7` 的**手写重建** DDL 漏了 `DEFAULT CURRENT_TIMESTAMP`（⇒ 重建后没有库侧默认值 ⇒ ORM 省略该列 ⇒ INSERT 炸 / 静默存 NULL）④ `users` 建表无守卫（V0.129.0 已修）。⚠ **生产没踩到**：生产与开发库的表**都是 `create_all` 建的**（形状本来就对）⇒ **这个仓库从来没真正验证过「从零部署」这条路** —— 而那正是新环境部署会走的路。⚠ **修迁移文件对生产零影响**（版本号已越过那些 revision ⇒ 文件再也不会被读到；已实测生产这三张表都正确） |
+| 🐛 **drift 门禁补上「默认值」这一维** | 此前只比列集合/类型/唯一性/可空性 ⇒ 漏掉了「ORM 会省略该列、库里没默认值 ⇒ INSERT 炸 / 静默存 NULL」这一类。⇒ 已知豁免 1 条（`news_scores.scored_at`：契约不符但实测无 NULL） |
 | ✅ **CI 条件下的浏览器门禁实测全绿** | 隔离实例（临时库 + 死代理 + `MARKET_PROVIDER=mock`）⇒ `check_v084` 27 · `check_v084_interactive` 通过 · `check_v085` 51 · `check_v086` 36 ⇒ **4/4 通过** |
 | 🔧 **开发 SQLite 也收敛了** | `data/gold_etf.db` 的 `users` 此前还是 legacy 形状（`alembic_version` 停在 `t2u3v4w5x6y`）⇒ 跑迁移链后收敛（`u3v4w5x6y7z`）⇒ **drift 门禁对开发库也全绿**（已实测）· 改前先备份到 `data/backups/gold_etf-dev-pre-converge-*.db` |
 | 迁移 | ✅ **零业务代码改动**（只改门禁与流水线，不碰 `src/app` 的业务逻辑）· **零生产库写入** |

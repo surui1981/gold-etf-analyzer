@@ -182,6 +182,26 @@ ALLOW_EXTRA_COLUMNS: dict[str, set[str]] = {
 }
 
 
+#: 「ORM 会省略该列、但库里没有默认值」的**已知**豁免。
+#:
+#: 判据：ORM 该列**只有** server_default（无 Python 侧 default）⇒ INSERT 时
+#: SQLAlchemy **省略**该列 ⇒ 库里必须自己填。库里没默认值 ⇒
+#:   ① 库里 NOT NULL ⇒ **INSERT 直接炸**（真 bug）
+#:   ② 库里可空 ⇒ 静默存 NULL（ORM 声明 NOT NULL ⇒ 契约被破坏）
+#:
+#: 条目格式：``{表名: {列名: 原因}}``
+ALLOW_MISSING_DEFAULTS: dict[str, dict[str, str]] = {
+    # V0.130.0 实测：开发 SQLite 与生产 MySQL 的这张表都是 **create_all** 建的
+    # ⇒ 该列没有库侧默认值；而 ORM 只声明了 server_default（无 Python default）
+    # ⇒ INSERT 时该列被省略。
+    # ⚠ 实测**没有真的存进 NULL**（仓库层总是显式写 scored_at）⇒ 属"契约不符但当前无害"。
+    # ⇒ 修它要改生产表结构（NOT NULL + 默认值）⇒ 属"定向 ALTER"那一类，另行处理。
+    "news_scores": {
+        "scored_at": "create_all 建的库没有库侧默认值；仓库层总是显式写该列 ⇒ 实测无 NULL（契约不符但当前无害）",
+    },
+}
+
+
 def _allow_extra(table: str, column: str) -> bool:
     return column in ALLOW_EXTRA_COLUMNS.get(table, set())
 
@@ -202,6 +222,9 @@ def _orm_schema() -> dict[str, dict[str, dict[str, Any]]]:
                 "family": _orm_family(col.type),
                 "nullable": bool(col.nullable),
                 "unique": bool(col.unique),
+                # ⚠ 只有 server_default（无 Python 侧 default）⇒ INSERT 时 SQLAlchemy
+                #    **省略**该列 ⇒ 库里必须自己填默认值
+                "server_default_only": (col.server_default is not None and col.default is None),
             }
         out[table_name] = cols
     return out
@@ -233,6 +256,8 @@ def _sqlite_schema(db_path: str) -> dict[str, dict[str, dict[str, Any]]]:
                     #    ⇒ SQLite 报 "NOT NULL constraint failed"（MySQL 报 1364）。
                     #    这与 MySQL 侧的判定**同一套语义**（两种方言都要算出来）。
                     "notnull_no_default": bool(r[3]) and r[4] is None,
+                    # ⚠ 「库里有没有默认值」——ORM 会省略只有 server_default 的列 ⇒ 靠它填
+                    "has_default": r[4] is not None,
                 }
             # 唯一性：PRAGMA index_list 的 unique 标记
             for idx in conn.execute(f'PRAGMA index_list("{t}")'):
@@ -290,6 +315,9 @@ def _mysql_schema(db_url: str) -> dict[str, dict[str, dict[str, Any]]]:
                         "unique": False,
                         # NOT NULL 且无默认值 ⇒ ORM 省略该列时 INSERT 会炸（MySQL 1364）
                         "notnull_no_default": (is_nullable == "NO" and column_default is None),
+                        # ⚠ 「库里有没有默认值」——ORM 会省略只有 server_default 的列 ⇒ 靠它填
+                        #   （MySQL 8.0 报 `now()` / `CURRENT_TIMESTAMP` 等字面量，非 NULL）
+                        "has_default": column_default is not None,
                     }
                 # 唯一性
                 idx_rows = (
@@ -366,6 +394,21 @@ def _diff(
             # 唯一性
             if want["unique"] and not got["unique"]:
                 problems.append(f"[唯一性] {table}.{col} —— ORM 声明 unique=True、库里没有唯一约束")
+            # ⚠ 默认值：ORM 会省略该列、库里没默认值 ⇒ 要么 INSERT 炸，要么静默存 NULL
+            #   （判据：ORM 该列**只有** server_default、无 Python 侧 default ⇒ INSERT 时省略）
+            if (
+                want.get("server_default_only")
+                and not got.get("has_default")
+                and col not in ALLOW_MISSING_DEFAULTS.get(table, {})
+            ):
+                if got["nullable"]:
+                    problems.append(
+                        f"[默认值] {table}.{col} —— ORM 会省略该列、库里没有默认值 ⇒ 静默存 NULL"
+                    )
+                else:
+                    problems.append(
+                        f"[默认值] {table}.{col} —— ORM 会省略该列、库里 NOT NULL 无默认值 ⇒ INSERT 会炸"
+                    )
 
     return problems
 

@@ -51,7 +51,24 @@ async def test_conversation_create_and_list(db_session) -> None:
     c2 = await repo.create(conv_id=_new_id(), user_id=1, title="为什么今天评分降了")
     c3 = await repo.create(conv_id=_new_id(), user_id=2, title="我的持仓怎么样")
 
-    # user 1 列对话（应 2 个，c2 在前）
+    # ⚠ **V0.130.0：显式给两个对话不同的 `last_message_at`。**
+    #
+    # 原实现直接断言顺序（c2 在前、c1 在后），但
+    # ``last_message_at`` 的库侧默认值是 ``CURRENT_TIMESTAMP`` ⇒ **只有秒级精度**
+    # ⇒ 同一秒内建的 3 行**时间戳完全相同** ⇒ ``ORDER BY last_message_at DESC``
+    #   出现**并列** ⇒ 返回顺序由**查询计划**决定 ⇒ 不可依赖。
+    # ⇒ 实测：``create_all`` 建的库恰好按插入序返回（测试"碰巧绿"），
+    #   而迁移链建的库换了计划 ⇒ 变红 ⇒ **是测试的脆弱，不是代码的 bug**。
+    # ⇒ 修法：把要比较的两个对话的时间戳**显式设成不同值**，
+    #   这样断言测的才是"按 last_message_at 倒序"这件事本身。
+    from datetime import datetime, timedelta
+
+    base = datetime(2026, 1, 1, 12, 0, 0)
+    c1.last_message_at = base
+    c2.last_message_at = base + timedelta(minutes=5)
+    await db_session.commit()
+
+    # user 1 列对话（应 2 个，c2 在前 —— 它的时间戳更新）
     rows = await repo.list_for_user(user_id=1, limit=20)
     assert len(rows) == 2
     assert rows[0].id == c2.id

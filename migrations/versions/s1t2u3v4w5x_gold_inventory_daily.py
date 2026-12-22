@@ -30,13 +30,23 @@ def _table_exists(conn) -> bool:
 
 
 def upgrade() -> None:
-    """Upgrade schema."""
+    """Upgrade schema.
+
+    ⚠ **V0.130.0 hotfix：``id`` 补上 ``primary_key=True``。**
+    原实现只写了 ``autoincrement=True`` ⇒ alembic 渲染出的是
+    ``id INTEGER NOT NULL``（**没有 PRIMARY KEY**）⇒ SQLite 里 ``id``
+    就**不是 rowid 别名** ⇒ 插入时**不会自动赋值** ⇒
+    ``NOT NULL constraint failed: gold_inventory_daily.id``。
+    ⚠ 只影响**按迁移链新建的库**；生产与开发库的这张表都是
+    ``create_all`` 建的（本就带 PRIMARY KEY）⇒ 不受影响。
+    """
+
     conn = op.get_bind()
     if _table_exists(conn):
         return
     op.create_table(
         "gold_inventory_daily",
-        sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
+        sa.Column("id", sa.Integer(), autoincrement=True, primary_key=True, nullable=False),
         sa.Column("inv_date", sa.Date(), nullable=False, comment="观测日期"),
         sa.Column("tonnes", sa.Float(), nullable=False, comment="COMEX 黄金库存（吨）"),
         sa.Column(

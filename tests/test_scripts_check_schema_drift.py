@@ -199,6 +199,83 @@ class TestDetectsNullabilityAndType:
         assert any("唯一性" in p for p in problems), problems
 
 
+class TestMissingDefaults:
+    """「ORM 会省略该列、但库里没有默认值」⇒ 要么 INSERT 炸，要么静默存 NULL。
+
+    ⚠ **这正是 V0.130.0 在迁移链里实测踩到的那个 bug**：
+    ``push_subscriptions.created_at`` 的迁移建表漏了 ``DEFAULT CURRENT_TIMESTAMP``
+    ⇒ ORM 省略该列 ⇒ ``NOT NULL constraint failed``。
+    """
+
+    def test_detects_missing_default_that_breaks_insert(self, tmp_path: Path) -> None:
+        """ORM NOT NULL + server_default，库里 NOT NULL 无默认 ⇒ 报「INSERT 会炸」。"""
+        db = tmp_path / "x.db"
+        conn = sqlite3.connect(db)
+        conn.executescript(
+            "CREATE TABLE t (id INTEGER NOT NULL PRIMARY KEY, created_at DATETIME NOT NULL);"
+        )
+        conn.commit()
+        conn.close()
+
+        live = check_schema_drift._sqlite_schema(str(db))
+        orm = {
+            "t": {
+                "id": {
+                    "family": "int",
+                    "nullable": False,
+                    "unique": False,
+                    "server_default_only": False,
+                },
+                "created_at": {
+                    "family": "datetime",
+                    "nullable": False,
+                    "unique": False,
+                    # ⚠ 只有 server_default、无 Python 侧 default ⇒ INSERT 时被省略
+                    "server_default_only": True,
+                },
+            }
+        }
+        problems = check_schema_drift._diff(orm, {"t": live["t"]})
+        assert any("created_at" in p and "INSERT 会炸" in p for p in problems), problems
+
+    def test_detects_missing_default_that_silently_stores_null(self, tmp_path: Path) -> None:
+        """库里可空无默认 ⇒ 报「静默存 NULL」。"""
+        db = tmp_path / "x.db"
+        conn = sqlite3.connect(db)
+        conn.executescript("CREATE TABLE t (id INTEGER NOT NULL PRIMARY KEY, v DATETIME);")
+        conn.commit()
+        conn.close()
+
+        live = check_schema_drift._sqlite_schema(str(db))
+        orm = {
+            "t": {
+                "id": {
+                    "family": "int",
+                    "nullable": False,
+                    "unique": False,
+                    "server_default_only": False,
+                },
+                "v": {
+                    "family": "datetime",
+                    "nullable": False,
+                    "unique": False,
+                    "server_default_only": True,
+                },
+            }
+        }
+        problems = check_schema_drift._diff(orm, {"t": live["t"]})
+        assert any("静默存 NULL" in p for p in problems), problems
+
+    def test_known_deviation_is_allowed(self) -> None:
+        """已知且登记过的差异 ⇒ **不报**（避免门禁失信）。
+
+        ⚠ ``news_scores.scored_at`` 是实测登记的那一条：create_all 建的库没有库侧
+        默认值，而 ORM 只声明了 server_default ⇒ 契约不符，但仓库层总是显式写它
+        ⇒ 实测库里没有 NULL 行 ⇒ 属"当前无害"。
+        """
+        assert "scored_at" in check_schema_drift.ALLOW_MISSING_DEFAULTS.get("news_scores", {})
+
+
 class TestTypeFamilyMapping:
     """类型家族映射本身（MySQL 的 BOOLEAN 是 tinyint(1) 的别名）。"""
 

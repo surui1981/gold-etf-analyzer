@@ -56,6 +56,21 @@
   ⇒ 实测同一个端点 **40s+ → 0.05s**
   ⚠ 这条**暴露了一个更深的问题**：同步 I/O 跑在 async 端点里，在**任何**网络不稳的环境下
   都会拖垮整个服务 ⇒ 改成 httpx 异步是**独立的架构改造**，留待后续
+- 🐛 **迁移链测试模式当场抓出 4 个真 bug**（都只影响「按迁移链从零建库」）
+  ① `s1t2u3v4w5x` 的 `gold_inventory_daily.id` **漏了 `primary_key=True`**
+     ⇒ SQLite 里 `id` 不是 rowid 别名 ⇒ 插入不自动赋值 ⇒ `NOT NULL constraint failed`
+  ②③ `a3f2c1d5e6f7` 的**手写重建** DDL 里 `push_subscriptions.created_at` 与
+     `news_scores.scored_at`/`updated_at` **漏了 `DEFAULT CURRENT_TIMESTAMP`**
+     ⇒ 重建后没有库侧默认值 ⇒ ORM 省略该列 ⇒ INSERT 炸 / 静默存 NULL
+  ④ `a3f2c1d5e6f7` 的 `users` 建表**无存在性守卫**（V0.129.0 已修）
+  ⚠ **生产没踩到**：生产与开发库的表**都是 `create_all` 建的**（形状本来就对）
+  ⇒ **这个仓库从来没有真正验证过「从零部署」这条路** —— 而那正是新环境部署会走的路
+  ⚠ **修迁移文件对生产零影响**：生产的 `alembic_version` 已越过那些 revision
+  ⇒ 文件再也不会被读到（已实测生产这三张表都正确）
+- 🐛 **drift 门禁补上「默认值」这一维**（此前只比列集合/类型/唯一性/可空性）
+  ⇒ 判据：ORM 该列**只有** server_default（无 Python 侧 default）⇒ INSERT 时被省略
+  ⇒ 库里没默认值 ⇒ 要么 **INSERT 炸**、要么**静默存 NULL**
+  ⇒ 已知豁免 1 条（`news_scores.scored_at`：契约不符但实测无 NULL）
 - ✅ **CI 条件下的浏览器门禁实测全绿**（隔离实例 + 死代理 + mock provider）：
   `check_v084` **27 passed** · `check_v084_interactive` **通过** ·
   `check_v085` **51 passed** · `check_v086` **36 passed** ⇒ **4/4 通过**
