@@ -275,7 +275,7 @@ jobs:
             --ignore=tests/test_api/test_async_backtest.py
 
       # ⚠ 这道门禁自己会重建一个临时库（CI 模式）⇒ 不用复用上面那条测试库
-      - name: Schema drift gate (ORM metadata vs migration-built DB)
+      - name: Schema drift gate (ORM metadata vs migration-built schema)
         if: always() && steps.install.outcome == 'success'
         run: uv run python scripts/check_schema_drift.py
 
