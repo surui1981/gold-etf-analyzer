@@ -70,14 +70,27 @@ sleep 12 && curl -s http://192.168.0.204:8888/openapi.json | grep -o '"version":
 
 | 项 | 值 |
 |---|---|
-| 远端 `refs/heads/main` | `b2f18e8`（= 本地 HEAD，V0.131.0 发版） |
-| 远端 tag 数 | **139** = 本地 139（差 0） |
-| 最近打的 tag | `v0.131.0` → `b2f18e8` |
+| 远端 `refs/heads/main` | **本地 HEAD**（一致才叫「已推送」）—— 用下面第一条命令自己核对 |
+| 最近打的 tag | `v0.131.0`（本版） |
 | 推送方式 | **SSH**（`git@github.com:surui1981/gold-etf-analyzer.git`）⇒ 无需 token |
 | 判据 | **远端回读**（`git ls-remote`），**不是** `git push \| tail` 的退出码（恒 0，失败会伪装成成功） |
 
+```bash
+# 核对「代码 = 远端」：两行应完全相同
+git ls-remote origin refs/heads/main
+git rev-parse HEAD
+
+# 核对 tag 数：远端与本地应一致
+git ls-remote --tags origin | grep -vc '\^{}'
+git tag | wc -l
+```
+
+> ⚠ **本文档不写死 SHA** —— 写死就等于下一次提交立刻过期
+> （同 memory「写死的页面数字会腐化」：memory `ui-hardcoded-number-rotates`）。
+> ⇒ **给命令，不给结论**；结论由上面的命令现算。
+>
 > 逐版本的**推送记录**已从本文档移除（⇒ 见 [§三 版本索引](#三版本索引简明) 与
-> [CHANGELOG.md](../CHANGELOG.md)）；本节只保留**当前**状态。
+> [CHANGELOG.md](../CHANGELOG.md)）；本节只保留**当前**状态与**自查方法**。
 
 ### 为什么这 4 处必须一样
 
