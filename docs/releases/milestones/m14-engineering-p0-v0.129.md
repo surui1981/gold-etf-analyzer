@@ -5,7 +5,7 @@
 >
 > **发版区间**：V0.129.0 – V0.129.1 ｜ **状态**：活跃（最新里程碑）
 > **本文件定位**：讲清**根因链**与**为什么现有防线全都失效**；
-> 完整计划见 [../../engineering-plan.md](../../engineering-plan.md)，实跑快照见 [../../engineering-audit.md](../../engineering-audit.md)。
+> 完整计划（含审计快照）见 [../../engineering-plan.md](../../engineering-plan.md)。
 >
 > ⚠ **V0.129.1（生产 MySQL 定向 ALTER）不在本文件范围内** ——
 > 它是**动真数据**的一步，回滚代价与代码版本不同 ⇒ 单独发版、单独记录。

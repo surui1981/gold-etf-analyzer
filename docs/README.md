@@ -26,7 +26,7 @@
 | **知道下一步要做什么** | [roadmap.md](roadmap.md) ← **唯一活跃路线** |
 | 知道「哪个能力是哪个版本加的」 | [releases/index.md](releases/index.md) |
 | **知道「当前是哪个版本」** | [version-status.md](version-status.md) |
-| **知道工程化的现状与缺口（实跑审计）** | [engineering-audit.md](engineering-audit.md) |
+| **知道工程化的现状与缺口（实跑审计）** | [engineering-plan.md](engineering-plan.md) §〇 |
 | **知道工程化下一步做什么（改进计划）** | [engineering-plan.md](engineering-plan.md) |
 | 看**演进脉络**（某个阶段做了什么、为什么这么做） | [releases/milestones/](releases/milestones/) |
 | 了解**某个功能为什么当初这么做** | [reports/历史评估汇总-202609.md](reports/历史评估汇总-202609.md) |
@@ -51,9 +51,8 @@ docs/
 │   ├── user-guide.md            使用指南（**按任务**：第一次打开/每天看盘/打分/记交易/…）
 │   ├── price-forecast.md       金价区间预测：中心/宽度/形状口径 + 实测覆盖率
 │   ├── crisis-cycle-fit.md     危机周期形态拟合：拟合集/参照集/锚点口径 + 已知失效条件
-│   ├── version-status.md        应用版本状态（单一真源：现在到底是哪个版本）
-│   ├── engineering-audit.md     工程化现状审计（实跑快照：现状、缺口、优先级）
-│   ├── engineering-plan.md      工程化改进计划（分 P0/P1/P2，含验收判据与交付顺序）
+│   ├── version-status.md        应用版本状态（单一真源：现在到底是哪个版本 + 精简版本索引）
+│   ├── engineering-plan.md      工程化改进计划（审计快照 + P0/P1/P2，含验收判据与交付顺序）
 │   └── roadmap.md               路线图（唯一权威的「下一步」，逐条带实测判据）
 │
 ├── releases/

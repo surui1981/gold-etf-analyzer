@@ -48,7 +48,7 @@ def upgrade() -> None:
     ⚠ **这不是假想**：生产库与开发 SQLite 的 ``users`` 表**早于本迁移**就存在
     （legacy 形状：``username`` + 无 ``role``），而它们的 ``alembic_version``
     却一路标到了 head ⇒ **版本号在骗人**（详见
-    ``docs/engineering-audit.md`` §3.3 与 ``docs/engineering-plan.md`` §二 A）。
+    ``docs/engineering-plan.md`` §〇 与 §二 A）。
 
     ⇒ 加守卫后：表已存在就**跳过建表**，让后续的
     ``u3v4w5x6y7z_converge_users_shape`` 收敛它的形状。
