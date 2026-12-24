@@ -66,6 +66,19 @@ sleep 12 && curl -s http://192.168.0.204:8888/openapi.json | grep -o '"version":
 > 但**不要**用它替代 systemd（`setsid` 脱离会话是为了会话结束后进程不死 ——
 > 这在 systemd 托管下是多余的）。
 
+### 当前推送状态
+
+| 项 | 值 |
+|---|---|
+| 远端 `refs/heads/main` | `b2f18e8`（= 本地 HEAD，V0.131.0 发版） |
+| 远端 tag 数 | **139** = 本地 139（差 0） |
+| 最近打的 tag | `v0.131.0` → `b2f18e8` |
+| 推送方式 | **SSH**（`git@github.com:surui1981/gold-etf-analyzer.git`）⇒ 无需 token |
+| 判据 | **远端回读**（`git ls-remote`），**不是** `git push \| tail` 的退出码（恒 0，失败会伪装成成功） |
+
+> 逐版本的**推送记录**已从本文档移除（⇒ 见 [§三 版本索引](#三版本索引简明) 与
+> [CHANGELOG.md](../CHANGELOG.md)）；本节只保留**当前**状态。
+
 ### 为什么这 4 处必须一样
 
 | 漏同步的后果 | 实测过的现象 |
